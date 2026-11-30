@@ -10,7 +10,7 @@
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
 
 # ---- Build: the Spring Boot jar with the SPA inside, split into its layers ----
-FROM eclipse-temurin:17-jdk-noble@sha256:1bedb04434bd275ef072355e9caec2a22be5240fbe82ad51a59323f2bbcab4a6 AS build
+FROM eclipse-temurin:25-jdk-noble@sha256:4ddc1a8bdaf283421df5487411aff10b797ccf1e06a339041005114c8f489b5c AS build
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     && java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
 # ---- Runtime ----
-FROM eclipse-temurin:17-jre-noble@sha256:042c05a77eb915684fc8c92cfbbef4fd6f8c24ca7d934d1a7db3543453aaa077
+FROM eclipse-temurin:25-jre-noble@sha256:f3dd0838e69b881cc382237d5901e74ae3705b1056ad964b2e0e523b174fef99
 # CI's labels override version (and add revision and created); a local build is "dev", not the base image's 24.04.
 LABEL org.opencontainers.image.title="Stridehearth" \
       org.opencontainers.image.version="dev" \
