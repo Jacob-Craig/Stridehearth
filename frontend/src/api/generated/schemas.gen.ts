@@ -42,7 +42,11 @@ export const ApiErrorResponseSchema = {
                 type: 'string'
             }
         }
-    }
+    },
+    required: [
+        'kind',
+        'message'
+    ]
 } as const;
 
 export const UserResponseDTOSchema = {
@@ -73,7 +77,12 @@ export const UserResponseDTOSchema = {
                 'null'
             ]
         }
-    }
+    },
+    required: [
+        'administrator',
+        'email',
+        'username'
+    ]
 } as const;
 
 export const ActivityUpdateRequestDTOSchema = {
@@ -322,7 +331,11 @@ export const LoginRequestDTOSchema = {
         password: {
             type: 'string'
         }
-    }
+    },
+    required: [
+        'password',
+        'username'
+    ]
 } as const;
 
 export const ThresholdEntryRequestDTOSchema = {
@@ -538,7 +551,10 @@ export const SingleFileUploadResponseDTOSchema = {
         kind: {
             type: 'string'
         }
-    }
+    },
+    required: [
+        'kind'
+    ]
 } as const;
 
 export const UpgradedUploadResponseDTOSchema = {
@@ -624,7 +640,10 @@ export const ActivityChangeDTOSchema = {
         kind: {
             type: 'string'
         }
-    }
+    },
+    required: [
+        'kind'
+    ]
 } as const;
 
 export const AverageHeartRateChangeDTOSchema = {
@@ -847,7 +866,10 @@ export const DetailsUpgradeDTOSchema = {
         kind: {
             type: 'string'
         }
-    }
+    },
+    required: [
+        'kind'
+    ]
 } as const;
 
 export const DistanceBackfilledDetailsDTOSchema = {
@@ -970,7 +992,10 @@ export const FieldChangeDTOSchema = {
         kind: {
             type: 'string'
         }
-    }
+    },
+    required: [
+        'kind'
+    ]
 } as const;
 
 export const ImportBatchItemErrorDTOSchema = {
@@ -1115,14 +1140,18 @@ export const LapsUpgradeDTOSchema = {
         }
     ],
     properties: {
-        kind: {
-            type: 'string'
-        },
         count: {
             type: 'integer',
             format: 'int32'
+        },
+        kind: {
+            type: 'string'
         }
-    }
+    },
+    required: [
+        'count',
+        'kind'
+    ]
 } as const;
 
 export const LegacyChangeDTOSchema = {
@@ -2580,6 +2609,13 @@ export const CriticalSpeedFitDTOSchema = {
             ],
             format: 'double'
         },
+        rSquared: {
+            type: [
+                'number',
+                'null'
+            ],
+            format: 'double'
+        },
         pointCount: {
             type: 'integer',
             format: 'int32'
@@ -2589,13 +2625,6 @@ export const CriticalSpeedFitDTOSchema = {
             items: {
                 $ref: '#/components/schemas/CriticalSpeedPointDTO'
             }
-        },
-        rSquared: {
-            type: [
-                'number',
-                'null'
-            ],
-            format: 'double'
         }
     },
     required: [

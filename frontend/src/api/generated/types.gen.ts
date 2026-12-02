@@ -10,8 +10,8 @@ export type AthleteTimeZoneRequestDto = {
 };
 
 export type ApiErrorResponse = {
-    kind?: 'VALIDATION_FAILED' | 'DUPLICATE_RESOURCE' | 'INVALID_ACTIVITY_FILE' | 'RESOURCE_NOT_FOUND' | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'REGISTRATION_CLOSED' | 'TOO_MANY_ATTEMPTS' | 'INVITE_UNUSABLE' | 'ADMINISTRATOR_ONLY' | 'CONCURRENT_CHANGE';
-    message?: string;
+    kind: 'VALIDATION_FAILED' | 'DUPLICATE_RESOURCE' | 'INVALID_ACTIVITY_FILE' | 'RESOURCE_NOT_FOUND' | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'REGISTRATION_CLOSED' | 'TOO_MANY_ATTEMPTS' | 'INVITE_UNUSABLE' | 'ADMINISTRATOR_ONLY' | 'CONCURRENT_CHANGE';
+    message: string;
     fieldErrors?: {
         [key: string]: string;
     };
@@ -19,11 +19,11 @@ export type ApiErrorResponse = {
 
 export type UserResponseDto = {
     id?: number;
-    username?: string;
-    email?: string;
+    username: string;
+    email: string;
     firstName?: string;
     lastName?: string;
-    administrator?: boolean;
+    administrator: boolean;
     timeZone?: string | null;
 };
 
@@ -89,8 +89,8 @@ export type UserFormDto = {
 };
 
 export type LoginRequestDto = {
-    username?: string;
-    password?: string;
+    username: string;
+    password: string;
 };
 
 export type ThresholdEntryRequestDto = {
@@ -140,7 +140,7 @@ export type MultiProcessedUploadResponseDto = {
 };
 
 export type SingleFileUploadResponseDto = (CreatedUploadResponseDto | UpgradedUploadResponseDto | MultiProcessedUploadResponseDto | DuplicateUploadResponseDto) & {
-    kind?: string;
+    kind: string;
 };
 
 export type UpgradedUploadResponseDto = {
@@ -155,7 +155,7 @@ export type ImportBatchReceiptDto = {
 };
 
 export type ActivityChangeDto = (CreatedChangeDto | EditedChangeDto | BatchEditedChangeDto | UpgradedChangeDto | LegacyChangeDto) & {
-    kind?: string;
+    kind: string;
 };
 
 export type AverageHeartRateChangeDto = {
@@ -205,7 +205,7 @@ export type CreatedChangeDto = {
 };
 
 export type DetailsUpgradeDto = (BackfilledDetailsDto | ParserVersionUpgradedDetailsDto | DistanceBackfilledDetailsDto) & {
-    kind?: string;
+    kind: string;
 };
 
 export type DistanceBackfilledDetailsDto = {
@@ -231,7 +231,7 @@ export type EditedChangeDto = {
 };
 
 export type FieldChangeDto = (TitleChangeDto | SportChangeDto | StartedAtChangeDto | DistanceChangeDto | TimeTakenChangeDto | AveragePaceChangeDto | AverageHeartRateChangeDto | CaloriesChangeDto) & {
-    kind?: string;
+    kind: string;
 };
 
 export type ImportBatchItemErrorDto = {
@@ -261,8 +261,8 @@ export type ImportBatchSummaryDto = {
 };
 
 export type LapsUpgradeDto = (BackfilledLapsDto | ReplacedLapsDto) & {
-    kind?: string;
-    count?: number;
+    count: number;
+    kind: string;
 };
 
 export type LegacyChangeDto = {
@@ -718,9 +718,9 @@ export type CriticalSpeedFitDto = {
     status: 'MODEL' | 'INSUFFICIENT_POINTS' | 'POOR_FIT' | 'NON_PHYSICAL';
     criticalValue: number | null;
     reserveCapacity: number | null;
+    rSquared: number | null;
     pointCount: number;
     points: Array<CriticalSpeedPointDto>;
-    rSquared: number | null;
 };
 
 export type CriticalSpeedPointDto = {

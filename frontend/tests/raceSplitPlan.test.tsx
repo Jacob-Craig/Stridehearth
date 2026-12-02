@@ -20,7 +20,12 @@ vi.mock('../src/features/race-split-plan/elevationProfileChart', () =>
   import('./support/fakeElevationProfileChart').then((m) => m.fakeElevationProfileChartModule),
 );
 
-const runner: UserResponseDto = { id: 1, username: 'runner_bob', email: 'bob@example.com' };
+const runner: UserResponseDto = {
+  id: 1,
+  username: 'runner_bob',
+  email: 'bob@example.com',
+  administrator: false,
+};
 
 const COURSE: ActivityDetailDto = {
   id: 42,

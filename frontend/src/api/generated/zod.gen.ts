@@ -20,18 +20,18 @@ export const zApiErrorResponse = z.object({
         'INVITE_UNUSABLE',
         'ADMINISTRATOR_ONLY',
         'CONCURRENT_CHANGE'
-    ]).optional(),
-    message: z.string().optional(),
+    ]),
+    message: z.string(),
     fieldErrors: z.record(z.string(), z.string()).optional()
 });
 
 export const zUserResponseDto = z.object({
     id: z.coerce.bigint().min(BigInt('-9223372036854775808'), { error: 'Invalid value: Expected int64 to be >= -9223372036854775808' }).max(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' }).optional(),
-    username: z.string().optional(),
-    email: z.string().optional(),
+    username: z.string(),
+    email: z.string(),
     firstName: z.string().optional(),
     lastName: z.string().optional(),
-    administrator: z.boolean().optional(),
+    administrator: z.boolean(),
     timeZone: z.string().nullish()
 });
 
@@ -104,8 +104,8 @@ export const zUserFormDto = z.object({
 });
 
 export const zLoginRequestDto = z.object({
-    username: z.string().optional(),
-    password: z.string().optional()
+    username: z.string(),
+    password: z.string()
 });
 
 export const zThresholdKind = z.enum([
@@ -172,7 +172,7 @@ export const zSingleFileUploadResponseDto = z.intersection(z.union([
     zMultiProcessedUploadResponseDto,
     zDuplicateUploadResponseDto
 ]), z.object({
-    kind: z.string().optional()
+    kind: z.string()
 }));
 
 export const zImportBatchReceiptDto = z.object({
@@ -266,7 +266,7 @@ export const zDetailsUpgradeDto = z.intersection(z.union([
     zParserVersionUpgradedDetailsDto,
     zDistanceBackfilledDetailsDto
 ]), z.object({
-    kind: z.string().optional()
+    kind: z.string()
 }));
 
 export const zReplacedLapsDto = z.object({
@@ -278,8 +278,8 @@ export const zLapsUpgradeDto = z.intersection(z.union([
     zBackfilledLapsDto,
     zReplacedLapsDto
 ]), z.object({
-    kind: z.string().optional(),
-    count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional()
+    count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    kind: z.string()
 }));
 
 export const zSportChangeDto = z.object({
@@ -330,7 +330,7 @@ export const zFieldChangeDto = z.intersection(z.union([
     zAverageHeartRateChangeDto,
     zCaloriesChangeDto
 ]), z.object({
-    kind: z.string().optional()
+    kind: z.string()
 }));
 
 export const zBatchEditedChangeDto = z.object({
@@ -356,7 +356,7 @@ export const zActivityChangeDto = z.intersection(z.union([
     zUpgradedChangeDto,
     zLegacyChangeDto
 ]), z.object({
-    kind: z.string().optional()
+    kind: z.string()
 }));
 
 export const zImportBatchItemUpgradeDto = z.object({
@@ -715,9 +715,9 @@ export const zCriticalSpeedFitDto = z.object({
     ]),
     criticalValue: z.number().nullable(),
     reserveCapacity: z.number().nullable(),
+    rSquared: z.number().nullable(),
     pointCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
-    points: z.array(zCriticalSpeedPointDto),
-    rSquared: z.number().nullable()
+    points: z.array(zCriticalSpeedPointDto)
 });
 
 export const zCriticalSpeedResponseDto = z.object({

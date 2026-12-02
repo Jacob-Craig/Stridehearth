@@ -30,6 +30,7 @@ const runner: UserResponseDto = {
   username: 'runner_bob',
   email: 'bob@example.com',
   timeZone: 'Europe/London',
+  administrator: false,
 };
 
 const DURATIONS: ReadonlyArray<Pick<PeakEffortSlotDto, 'benchmarkDuration' | 'durationSeconds'>> = [

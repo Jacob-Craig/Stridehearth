@@ -2,7 +2,7 @@ import type { ApiErrorResponse as GeneratedApiErrorResponse } from '../api/gener
 import { zApiErrorResponse } from '../api/generated/zod.gen';
 
 /** The backend's `ApiErrorKind`, taken from the generated client so a new kind needs no edit here. */
-type ApiErrorKind = NonNullable<GeneratedApiErrorResponse['kind']>;
+type ApiErrorKind = GeneratedApiErrorResponse['kind'];
 
 /** The kinds whose response carries a message per offending request field. */
 type KindWithFieldErrors = 'VALIDATION_FAILED' | 'DUPLICATE_RESOURCE';
@@ -17,7 +17,7 @@ export type ApiErrorResponse = {
     : { readonly kind: K; readonly message: string };
 }[ApiErrorKind];
 
-const apiErrorKinds: readonly string[] = zApiErrorResponse.shape.kind.unwrap().options;
+const apiErrorKinds: readonly string[] = zApiErrorResponse.shape.kind.options;
 
 export function isApiErrorResponse(data: unknown): data is ApiErrorResponse {
   if (typeof data !== 'object' || data === null) {

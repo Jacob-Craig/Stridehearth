@@ -13,6 +13,7 @@ const runner: UserResponseDto = {
   username: 'runner_bob',
   email: 'bob@example.com',
   timeZone: 'Europe/London',
+  administrator: false,
 };
 
 type Reply = { status: number; body: unknown };
