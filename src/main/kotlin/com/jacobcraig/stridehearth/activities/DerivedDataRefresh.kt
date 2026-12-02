@@ -2,6 +2,7 @@ package com.jacobcraig.stridehearth.activities
 
 import com.jacobcraig.stridehearth.analytics.ActivityAnalysis
 import com.jacobcraig.stridehearth.analytics.ActivityConditions
+import com.jacobcraig.stridehearth.analytics.RaceReference
 import com.jacobcraig.stridehearth.analytics.ThresholdDependentMetrics
 import com.jacobcraig.stridehearth.analytics.TrainingLoadResult
 import com.jacobcraig.stridehearth.analytics.TrainingLoadUnavailableReason
@@ -12,6 +13,7 @@ import com.jacobcraig.stridehearth.analytics.WorkoutTypeClassifier
 import com.jacobcraig.stridehearth.athlete.AthleteAnalyticsStateRepository
 import com.jacobcraig.stridehearth.athlete.AthleteRollups
 import com.jacobcraig.stridehearth.athlete.AthleteThresholdRepository
+import com.jacobcraig.stridehearth.athlete.RacePrognosisService
 import com.jacobcraig.stridehearth.athlete.ThresholdHistory
 import com.jacobcraig.stridehearth.athlete.ThresholdsOn
 import com.jacobcraig.stridehearth.system.ActivitySport
@@ -40,8 +42,9 @@ import java.time.ZoneId
  * - 8: Cadence-lock requires heart rate to follow cadence, so steady true heart rate at step rate is kept (#52).
  * - 9: Detected Intervals of Runs (#47).
  * - 10: Workout Type of Runs (#48); Detected Intervals smooth each moving stretch on its own (#102).
+ * - 11: A Run within 2% of the Race Prognosis of the day before it is a Race (#84).
  */
-const val DERIVED_DATA_VERSION: Short = 10
+const val DERIVED_DATA_VERSION: Short = 11
 
 /**
  * The derived-data module (ADR-0014): the only writer of `activity_derived_metrics`, which holds one row per
@@ -82,6 +85,7 @@ class DerivedDataRefresh(
     private val thresholdRepository: AthleteThresholdRepository,
     private val analyticsStateRepository: AthleteAnalyticsStateRepository,
     private val weatherRepository: ActivityWeatherRepository,
+    private val racePrognosisService: RacePrognosisService,
 ) {
     /**
      * Recomputes [activity]'s derived data from [details] (or its stored Activity Details) if it still exists, and
@@ -183,8 +187,9 @@ class DerivedDataRefresh(
     }
 
     /**
-     * [activity]'s **Workout Type** from its [analysis]'s evidence and the median Moving Time of the athlete's Runs in the
-     * 28 days before it, or null without evidence (not a Run, or a Run without Grade-Adjusted Pace).
+     * [activity]'s **Workout Type** from its [analysis]'s evidence, the median Moving Time of the athlete's Runs in the
+     * 28 days before it and the **Race Prognosis** of the day before it (heat-derated for its Ambient Temperature), or
+     * null without evidence (not a Run, or a Run without Grade-Adjusted Pace).
      */
     private fun workoutType(
         activity: Activity,
@@ -192,8 +197,13 @@ class DerivedDataRefresh(
     ): WorkoutType? {
         val evidence = analysis?.workoutEvidence ?: return null
         val movingSeconds = analysis.runMetrics?.movingSeconds ?: return null
-        val (median, runs) = workoutTypeRepository.findMedianMovingSeconds(checkNotNull(activity.user.id), activity.startedAt)
-        return WorkoutTypeClassifier.classify(evidence, movingSeconds, median, runs)
+        val userId = checkNotNull(activity.user.id)
+        val (median, runs) = workoutTypeRepository.findMedianMovingSeconds(userId, activity.startedAt)
+        val reference =
+            racePrognosisService.dayBefore(userId, activity.startedAt)?.let {
+                RaceReference(it.predictions, analysis.conditions.withCachedWeather(activity.id!!).ambientTemperatureC)
+            }
+        return WorkoutTypeClassifier.classify(evidence, movingSeconds, median, runs, reference)
     }
 
     /**

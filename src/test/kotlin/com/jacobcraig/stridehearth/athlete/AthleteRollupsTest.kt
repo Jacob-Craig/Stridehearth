@@ -1,5 +1,6 @@
 package com.jacobcraig.stridehearth.athlete
 
+import com.jacobcraig.stridehearth.activities.WorkoutTypeRepository
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -23,8 +24,17 @@ class AthleteRollupsTest {
     private val criticalSpeedRollup = mock<CriticalSpeedRollup>()
     private val acclimationRollup = mock<AcclimationRollup>()
     private val fitnessRollup = mock<FitnessRollup>()
+    private val workoutTypeRepository = mock<WorkoutTypeRepository>()
     private val rollups =
-        AthleteRollups(entityManager, stateRepository, dailyLoadRollup, criticalSpeedRollup, acclimationRollup, fitnessRollup)
+        AthleteRollups(
+            entityManager,
+            stateRepository,
+            dailyLoadRollup,
+            criticalSpeedRollup,
+            acclimationRollup,
+            fitnessRollup,
+            workoutTypeRepository,
+        )
 
     private fun at(text: String) = Instant.parse(text)
 
@@ -100,6 +110,36 @@ class AthleteRollupsTest {
             verify(dailyLoadRollup).recomputeFrom(1, at("2026-02-01T08:00:00Z"))
             verify(acclimationRollup).recomputeFrom(1, at("2026-02-01T08:00:00Z"))
             verify(fitnessRollup).recomputeFrom(1, at("2026-02-01T08:00:00Z"))
+        }
+    }
+
+    @Test
+    fun `before commit, later Runs' Workout Type is requested from the earliest mark, before any rollup lock`() {
+        whenever(stateRepository.findRollupVersion(any(), any())).thenReturn(ROLLUP_VERSION)
+        TransactionSynchronizationManager.initSynchronization()
+        rollups.markDailyLoad(3, at("2026-03-02T08:00:00Z"))
+        rollups.markDailyLoad(3, at("2026-02-01T08:00:00Z"))
+        rollups.markDailyLoad(7, at("2026-03-05T08:00:00Z"))
+
+        commit()
+
+        inOrder(workoutTypeRepository, stateRepository) {
+            verify(workoutTypeRepository).requestPrognosisChange(3, at("2026-02-01T08:00:00Z"))
+            verify(workoutTypeRepository).requestPrognosisChange(7, at("2026-03-05T08:00:00Z"))
+            verify(stateRepository).lockRollups(3)
+        }
+    }
+
+    @Test
+    fun `a full rebuild requests every Run's Workout Type before taking the rollup lock`() {
+        whenever(stateRepository.findRollupVersion(1, true)).thenReturn(ROLLUP_VERSION - 1)
+
+        rollups.rebuildStale(1)
+
+        inOrder(workoutTypeRepository, stateRepository, fitnessRollup) {
+            verify(workoutTypeRepository).requestPrognosisChange(1, null)
+            verify(stateRepository).lockRollups(1)
+            verify(fitnessRollup).recomputeFrom(1, null)
         }
     }
 

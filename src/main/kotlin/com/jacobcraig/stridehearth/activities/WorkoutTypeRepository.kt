@@ -1,5 +1,6 @@
 package com.jacobcraig.stridehearth.activities
 
+import com.jacobcraig.stridehearth.analytics.EffectiveVo2maxCalculator
 import com.jacobcraig.stridehearth.analytics.WorkoutEvidence
 import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.analytics.WorkoutTypeClassifier
@@ -19,7 +20,10 @@ data class WorkoutTypeRequest(
     val lastId: Long,
 )
 
-/** A Run's stored [evidence] with the Moving Time it was classified with, and the type it holds now. */
+/**
+ * A Run's stored [evidence] with the Moving Time and Ambient Temperature it was classified with, and the type it holds
+ * now.
+ */
 data class StoredWorkoutEvidence(
     val activityId: Long,
     val userId: Long,
@@ -27,6 +31,7 @@ data class StoredWorkoutEvidence(
     val movingSeconds: Int,
     val evidence: WorkoutEvidence,
     val workoutType: WorkoutType?,
+    val ambientTemperatureC: Double? = null,
 )
 
 /**
@@ -77,7 +82,7 @@ class WorkoutTypeRepository(
             .sql(
                 """
                 SELECT a.id, a.user_id, a.started_at, m.moving_seconds, m.workout_type, m.wt_threshold_work_intervals,
-                    m.wt_tempo_seconds, m.wt_easy_share, m.wt_race_intensity, m.wt_distance_meters
+                    m.wt_tempo_seconds, m.wt_easy_share, m.wt_race_intensity, m.wt_distance_meters, m.ambient_temperature_c
                 FROM activity a JOIN activity_derived_metrics m ON m.activity_id = a.id
                 WHERE a.id IN (:ids) AND a.sport = 'RUN' AND m.moving_seconds IS NOT NULL
                   AND m.wt_threshold_work_intervals IS NOT NULL
@@ -99,6 +104,7 @@ class WorkoutTypeRepository(
                             raceIntensity = rs.getObject("wt_race_intensity") as Double?,
                             distanceMeters = rs.getObject("wt_distance_meters") as Double?,
                         ),
+                    ambientTemperatureC = (rs.getObject("ambient_temperature_c") as Number?)?.toDouble(),
                 )
             }.list()
     }
@@ -134,12 +140,29 @@ class WorkoutTypeRepository(
     fun request(
         userId: Long,
         moment: Instant,
+    ) = request(userId, moment, moment.plus(Duration.ofDays(WorkoutTypeClassifier.MEDIAN_WINDOW_DAYS)))
+
+    /**
+     * Appends a request to reclassify [userId]'s Runs whose **Race Prognosis** reference (#84) a change to their daily
+     * fitness from [from] onwards may have moved: the Runs started from [from] until [PROGNOSIS_REACH] after it, as every
+     * input of a day's Effective VO2max and Marathon Shape lies within [EffectiveVo2maxCalculator.LOOKBACK_DAYS] before
+     * it, and a Run is held against the day before it. A null [from] means every day may have changed (a full rebuild).
+     */
+    fun requestPrognosisChange(
+        userId: Long,
+        from: Instant?,
+    ) = if (from == null) request(userId, Instant.EPOCH, ALL_TIME_END) else request(userId, from, from.plus(PROGNOSIS_REACH))
+
+    private fun request(
+        userId: Long,
+        from: Instant,
+        to: Instant,
     ) {
         jdbcClient
             .sql("INSERT INTO workout_type_request (user_id, range_from, range_to) VALUES (:userId, :from, :to)")
             .param("userId", userId)
-            .param("from", Timestamp.from(moment))
-            .param("to", Timestamp.from(moment.plus(Duration.ofDays(WorkoutTypeClassifier.MEDIAN_WINDOW_DAYS))))
+            .param("from", Timestamp.from(from))
+            .param("to", Timestamp.from(to))
             .update()
     }
 
@@ -196,4 +219,12 @@ class WorkoutTypeRepository(
             .param("limit", limit)
             .query { rs, _ -> rs.getLong("id") }
             .list()
+
+    private companion object {
+        /** How far after a change to an athlete's daily fitness a Run's prognosis reference can move. */
+        val PROGNOSIS_REACH: Duration = Duration.ofDays(EffectiveVo2maxCalculator.LOOKBACK_DAYS + 1)
+
+        /** The end of a request that covers every Run. */
+        val ALL_TIME_END: Instant = Instant.parse("9999-12-31T00:00:00Z")
+    }
 }
