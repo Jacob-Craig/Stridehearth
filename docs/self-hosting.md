@@ -119,7 +119,8 @@ servers. A host directory mounted at `/app/backups` must be writable by uid 1000
 
 To go back to the Release you ran before a One-way Release, restore the dump taken at that upgrade, then run the old
 Release. The dump replaces the whole database, so anything recorded since the upgrade is lost. Redis is not backed up
-or restored: its state (sessions and rate-limit counters) starts over, so people may have to sign in again.
+or restored: its state (such as rate-limit counters) starts over. Sign-in sessions live in the Server's memory, so
+everyone has to sign in again after any restart or upgrade anyway.
 
 `POSTGRES_USER` and `POSTGRES_DB` default to `stridehearth` in the sample compose file. Run these from the directory
 holding your compose file, with the variables set in your shell (or typed in place):
@@ -180,6 +181,10 @@ image, because it is Garmin's separately licensed tool, so you download it yours
 The Server runs the tool with the container's own Java. If the path does not point to a file, the Server logs
 `FIT repair tool not found` and carries on with repair turned off, so check the logs if repair does not seem to
 work. A repair that fails or takes more than 30 seconds is skipped, and the file is reported as damaged.
+
+A file cut short (for example when a watch's battery died mid-run) loses its summary. The tool rebuilds it, but
+without the sport, so a repaired file is imported as a Workout. The athlete can change its sport on the Activity
+page. Tested with `ActivityRepairTool.jar` 21.223.0.
 
 ## Environment variables
 

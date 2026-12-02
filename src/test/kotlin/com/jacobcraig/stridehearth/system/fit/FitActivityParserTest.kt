@@ -163,6 +163,21 @@ class FitActivityParserTest {
     }
 
     @Test
+    fun `parses the real ActivityRepairTool output of a truncated file, whose rebuilt session has no distance`() {
+        // corrupt_sample_repaired.fit is what Garmin's ActivityRepairTool 21.223.0 wrote for corrupt_sample.fit. The tool
+        // rebuilds the session, lap and activity messages, but leaves the session's total_distance and sport unset.
+        val repairedBytes = ClassPathResource("runs/corrupt_sample_repaired.fit").inputStream.use { it.readAllBytes() }
+        val parser = FitActivityParser(CountingRepairer(repairedBytes))
+
+        val activity = parser.parse(ByteArrayResource(corruptBytes)).single()
+
+        assertEquals(7.66984, activity.distance, 1e-3)
+        assertEquals(2593, activity.timeTakenSeconds)
+        assertEquals(ActivitySport.WORKOUT, activity.sport)
+        assertNotNull(activity.telemetry)
+    }
+
+    @Test
     fun `parse File performs single retry repair on damaged file`(
         @TempDir tempDir: File,
     ) {
@@ -280,6 +295,33 @@ class FitActivityParserTest {
                 parser.parse(ByteArrayResource(emptyBytes))
             }
 
+        assertEquals("FIT file contains no valid sessions", ex.message)
+    }
+
+    @Test
+    fun `a session with no distance falls back to its own records, and is rejected when none has a distance`() {
+        val inside =
+            RecordMesg().apply {
+                timestamp = DateTime(startInstant.plusSeconds(600))
+                distance = 1500f
+            }
+        val outside =
+            RecordMesg().apply {
+                timestamp = DateTime(startInstant.plusSeconds(7200))
+                distance = 9000f
+            }
+        val activity =
+            FitActivityParser()
+                .parse(
+                    ByteArrayResource(encodeFitFile(fileId(), session(distance = null), inside, outside)),
+                ).single()
+        assertEquals(1.5, activity.distance, 1e-6)
+
+        val noDistance = RecordMesg().apply { timestamp = DateTime(startInstant.plusSeconds(600)) }
+        val ex =
+            assertFailsWith<InvalidActivityFileException> {
+                FitActivityParser().parse(ByteArrayResource(encodeFitFile(fileId(), session(distance = null), noDistance)))
+            }
         assertEquals("FIT file contains no valid sessions", ex.message)
     }
 

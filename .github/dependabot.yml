@@ -40,6 +40,13 @@ updates:
     directories:
       - /
       - /.github/gitleaks
+    # A Java or Node major is a toolchain move, not a bump: the JRE is pinned to the build's Java 17 toolchain
+    # (ADR-0009, ContainerImageTest), and odd Node majors are never LTS. Move either on purpose, by hand.
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: ['version-update:semver-major']
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
     schedule:
       interval: weekly
     cooldown:
