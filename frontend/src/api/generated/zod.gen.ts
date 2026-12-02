@@ -278,8 +278,8 @@ export const zLapsUpgradeDto = z.intersection(z.union([
     zBackfilledLapsDto,
     zReplacedLapsDto
 ]), z.object({
-    count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
-    kind: z.string()
+    kind: z.string(),
+    count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 }));
 
 export const zSportChangeDto = z.object({
@@ -685,6 +685,41 @@ export const zMarathonShapeDayDto = z.object({
 export const zMarathonShapeResponseDto = z.object({
     current: zMarathonShapeCurrentDto.nullable(),
     days: z.array(zMarathonShapeDayDto)
+});
+
+export const zIntensityDistribution = z.enum([
+    'POLARIZED',
+    'PYRAMIDAL',
+    'THRESHOLD_HEAVY'
+]);
+
+export const zLoadFocusCorridorDto = z.object({
+    zone: z.int().gte(1).lte(3),
+    lowerShare: z.number(),
+    upperShare: z.number()
+});
+
+export const zLoadFocusWindowDto = z.object({
+    zone1Seconds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    zone2Seconds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    zone3Seconds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    zone1Share: z.number().nullable(),
+    zone2Share: z.number().nullable(),
+    zone3Share: z.number().nullable(),
+    distribution: zIntensityDistribution.nullable()
+});
+
+export const zLoadFocusDayDto = z.object({
+    date: z.iso.date(),
+    sevenDay: zLoadFocusWindowDto,
+    twentyEightDay: zLoadFocusWindowDto
+});
+
+export const zLoadFocusResponseDto = z.object({
+    timeZone: z.string(),
+    corridors: z.array(zLoadFocusCorridorDto),
+    minLabelledSeconds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    days: z.array(zLoadFocusDayDto)
 });
 
 export const zCriticalSpeedPointDto = z.object({
@@ -1379,6 +1414,16 @@ export const zGetMarathonShapeQuery = z.object({
  * Today's Marathon Shape with its parts and targets, and one entry per day
  */
 export const zGetMarathonShapeResponse = zMarathonShapeResponseDto;
+
+export const zGetLoadFocusQuery = z.object({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional()
+});
+
+/**
+ * The focus, one entry per day
+ */
+export const zGetLoadFocusResponse = zLoadFocusResponseDto;
 
 /**
  * The authenticated athlete's models, or why there is none

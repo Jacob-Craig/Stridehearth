@@ -1140,12 +1140,12 @@ export const LapsUpgradeDTOSchema = {
         }
     ],
     properties: {
+        kind: {
+            type: 'string'
+        },
         count: {
             type: 'integer',
             format: 'int32'
-        },
-        kind: {
-            type: 'string'
         }
     },
     required: [
@@ -2580,6 +2580,155 @@ export const MarathonShapeResponseDTOSchema = {
     required: [
         'current',
         'days'
+    ]
+} as const;
+
+export const IntensityDistributionSchema = {
+    type: 'string',
+    enum: [
+        'POLARIZED',
+        'PYRAMIDAL',
+        'THRESHOLD_HEAVY'
+    ]
+} as const;
+
+export const LoadFocusCorridorDTOSchema = {
+    type: 'object',
+    properties: {
+        zone: {
+            type: 'integer',
+            format: 'int32',
+            maximum: 3,
+            minimum: 1
+        },
+        lowerShare: {
+            type: 'number',
+            format: 'double'
+        },
+        upperShare: {
+            type: 'number',
+            format: 'double'
+        }
+    },
+    required: [
+        'lowerShare',
+        'upperShare',
+        'zone'
+    ]
+} as const;
+
+export const LoadFocusDayDTOSchema = {
+    type: 'object',
+    properties: {
+        date: {
+            type: 'string',
+            format: 'date'
+        },
+        sevenDay: {
+            $ref: '#/components/schemas/LoadFocusWindowDTO'
+        },
+        twentyEightDay: {
+            $ref: '#/components/schemas/LoadFocusWindowDTO'
+        }
+    },
+    required: [
+        'date',
+        'sevenDay',
+        'twentyEightDay'
+    ]
+} as const;
+
+export const LoadFocusResponseDTOSchema = {
+    type: 'object',
+    properties: {
+        timeZone: {
+            type: 'string',
+            description: 'The IANA time zone the days are counted in'
+        },
+        corridors: {
+            type: 'array',
+            description: 'The target share of each Seiler zone for polarized training, zone 1 first',
+            items: {
+                $ref: '#/components/schemas/LoadFocusCorridorDTO'
+            }
+        },
+        minLabelledSeconds: {
+            type: 'integer',
+            format: 'int32',
+            description: 'Least zoned time, in seconds, a window needs to be given a distribution'
+        },
+        days: {
+            type: 'array',
+            description: 'Every day in range, ascending',
+            items: {
+                $ref: '#/components/schemas/LoadFocusDayDTO'
+            }
+        }
+    },
+    required: [
+        'corridors',
+        'days',
+        'minLabelledSeconds',
+        'timeZone'
+    ]
+} as const;
+
+export const LoadFocusWindowDTOSchema = {
+    type: 'object',
+    properties: {
+        zone1Seconds: {
+            type: 'integer',
+            format: 'int32',
+            description: 'Seconds in Seiler\'s zone 1 (easy)'
+        },
+        zone2Seconds: {
+            type: 'integer',
+            format: 'int32',
+            description: 'Seconds in Seiler\'s zone 2 (threshold)'
+        },
+        zone3Seconds: {
+            type: 'integer',
+            format: 'int32',
+            description: 'Seconds in Seiler\'s zone 3 (high)'
+        },
+        zone1Share: {
+            type: [
+                'number',
+                'null'
+            ],
+            format: 'double'
+        },
+        zone2Share: {
+            type: [
+                'number',
+                'null'
+            ],
+            format: 'double'
+        },
+        zone3Share: {
+            type: [
+                'number',
+                'null'
+            ],
+            format: 'double'
+        },
+        distribution: {
+            type: [
+                'string',
+                'null'
+            ],
+            $ref: '#/components/schemas/IntensityDistribution',
+            description: 'The Intensity Distribution; null under minLabelledSeconds of zoned time'
+        }
+    },
+    required: [
+        'distribution',
+        'zone1Seconds',
+        'zone1Share',
+        'zone2Seconds',
+        'zone2Share',
+        'zone3Seconds',
+        'zone3Share'
     ]
 } as const;
 

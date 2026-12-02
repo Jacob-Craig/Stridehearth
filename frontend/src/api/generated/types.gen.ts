@@ -261,8 +261,8 @@ export type ImportBatchSummaryDto = {
 };
 
 export type LapsUpgradeDto = (BackfilledLapsDto | ReplacedLapsDto) & {
-    count: number;
     kind: string;
+    count: number;
 };
 
 export type LegacyChangeDto = {
@@ -712,6 +712,61 @@ export type MarathonShapeResponseDto = {
      * Every day in range, never before the first VO2max Estimate nor after today; empty before it
      */
     days: Array<MarathonShapeDayDto>;
+};
+
+export type IntensityDistribution = 'POLARIZED' | 'PYRAMIDAL' | 'THRESHOLD_HEAVY';
+
+export type LoadFocusCorridorDto = {
+    zone: number;
+    lowerShare: number;
+    upperShare: number;
+};
+
+export type LoadFocusDayDto = {
+    date: string;
+    sevenDay: LoadFocusWindowDto;
+    twentyEightDay: LoadFocusWindowDto;
+};
+
+export type LoadFocusResponseDto = {
+    /**
+     * The IANA time zone the days are counted in
+     */
+    timeZone: string;
+    /**
+     * The target share of each Seiler zone for polarized training, zone 1 first
+     */
+    corridors: Array<LoadFocusCorridorDto>;
+    /**
+     * Least zoned time, in seconds, a window needs to be given a distribution
+     */
+    minLabelledSeconds: number;
+    /**
+     * Every day in range, ascending
+     */
+    days: Array<LoadFocusDayDto>;
+};
+
+export type LoadFocusWindowDto = {
+    /**
+     * Seconds in Seiler's zone 1 (easy)
+     */
+    zone1Seconds: number;
+    /**
+     * Seconds in Seiler's zone 2 (threshold)
+     */
+    zone2Seconds: number;
+    /**
+     * Seconds in Seiler's zone 3 (high)
+     */
+    zone3Seconds: number;
+    zone1Share: number | null;
+    zone2Share: number | null;
+    zone3Share: number | null;
+    /**
+     * The Intensity Distribution; null under minLabelledSeconds of zoned time
+     */
+    distribution: IntensityDistribution | null;
 };
 
 export type CriticalSpeedFitDto = {
@@ -2340,6 +2395,44 @@ export type GetMarathonShapeResponses = {
 };
 
 export type GetMarathonShapeResponse = GetMarathonShapeResponses[keyof GetMarathonShapeResponses];
+
+export type GetLoadFocusData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * First day (YYYY-MM-DD); defaults to to
+         */
+        from?: string;
+        /**
+         * Last day (YYYY-MM-DD); defaults to, and is capped at, today in the athlete's time zone
+         */
+        to?: string;
+    };
+    url: '/api/athlete/load-focus';
+};
+
+export type GetLoadFocusErrors = {
+    /**
+     * A malformed date, from after to, or more than a year of days
+     */
+    400: ApiErrorResponse;
+    /**
+     * Unauthenticated
+     */
+    401: ApiErrorResponse;
+};
+
+export type GetLoadFocusError = GetLoadFocusErrors[keyof GetLoadFocusErrors];
+
+export type GetLoadFocusResponses = {
+    /**
+     * The focus, one entry per day
+     */
+    200: LoadFocusResponseDto;
+};
+
+export type GetLoadFocusResponse = GetLoadFocusResponses[keyof GetLoadFocusResponses];
 
 export type GetCriticalSpeedData = {
     body?: never;

@@ -82,7 +82,7 @@ class ActivityAnalysis private constructor(
             val vo2max = if (sport == ActivitySport.RUN) Vo2maxEstimator.estimate(cleaned, gapSpeed, thresholds, conditions) else null
             val detectedIntervals =
                 if (sport == ActivitySport.RUN && gapSpeed != null) IntervalDetector.detect(cleaned, gapSpeed, power) else emptyList()
-            val zoneSeconds = if (sport == ActivitySport.RUN && gapSpeed != null) SeilerZoneSeconds.of(cleaned, gapSpeed, thresholds) else null
+            val zoneSeconds = gapSpeed?.takeIf { sport == ActivitySport.RUN }?.let { SeilerZoneSeconds.of(cleaned, it, thresholds) }
             val workoutEvidence =
                 if (sport == ActivitySport.RUN && gapSpeed != null) {
                     WorkoutEvidence.of(cleaned, gapSpeed, power, detectedIntervals, thresholds, zoneSeconds)
