@@ -2,8 +2,11 @@ package com.jacobcraig.stridehearth.weather
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import org.springframework.web.client.UnknownContentTypeException
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -61,6 +64,12 @@ class OpenMeteoClient(
             } catch (e: HttpClientErrorException) {
                 if (e.statusCode == HttpStatus.TOO_MANY_REQUESTS || e.statusCode == HttpStatus.REQUEST_TIMEOUT) throw e
                 throw PermanentLookupException("Open-Meteo rejected the request with ${e.statusCode.value()}", e)
+            } catch (e: UnknownContentTypeException) {
+                throw PermanentLookupException("Open-Meteo's answer is not JSON", e)
+            } catch (e: RestClientException) {
+                // A 200 whose body does not parse is the provider's answer, not a transport failure: asking again repeats it.
+                if (e.cause is HttpMessageNotReadableException) throw PermanentLookupException("Open-Meteo's answer is not JSON", e)
+                throw e
             } ?: throw PermanentLookupException("Open-Meteo returned no body")
         val hourly = body.path("hourly")
         val hour = utc.truncatedTo(ChronoUnit.HOURS).format(HOUR_FORMAT)

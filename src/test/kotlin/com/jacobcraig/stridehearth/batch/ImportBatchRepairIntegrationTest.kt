@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @AutoConfigureMockMvc
 @TestPropertySource(
     properties = [
-        "stridehearth.storage.temp-dir=build/temp-test-batches-repair",
+        "stridehearth.storage.temp-dir=build/temp-test-batches",
     ],
 )
 @WithUserDetails(value = "repair_runner", setupBefore = TestExecutionEvent.TEST_EXECUTION)
@@ -90,7 +90,7 @@ class ImportBatchRepairIntegrationTest {
     @Autowired
     private lateinit var objectMapper: ObjectMapper
 
-    @Value("\${stridehearth.storage.temp-dir:build/temp-test-batches-repair}")
+    @Value("\${stridehearth.storage.temp-dir:build/temp-test-batches}")
     private lateinit var tempDirProperty: String
 
     private lateinit var testUser: User

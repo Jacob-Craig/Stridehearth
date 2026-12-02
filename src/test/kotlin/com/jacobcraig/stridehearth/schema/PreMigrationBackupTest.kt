@@ -184,6 +184,30 @@ class PreMigrationBackupTest {
     }
 
     @Test
+    fun `ssl=true with the non-validating factory is require, not verify-full`() {
+        val url = "jdbc:postgresql://h/db?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory"
+
+        assertEquals("require", PgDumpDumper.libpqEnvironment(DatabaseConnection(url, "u", "p"))["PGSSLMODE"])
+    }
+
+    @Test
+    fun `a malformed percent escape is a BackupFailedException`() {
+        assertFailsWith<BackupFailedException> { PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://h/db%zz", "u", "p")) }
+        assertFailsWith<BackupFailedException> {
+            PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://h/db?sslmode=%G", "u", "p"))
+        }
+    }
+
+    @Test
+    fun `ambient PG variables are cleared before pg_dump starts and only the connection's are set`() {
+        val environment = mutableMapOf("PGSERVICE" to "ambient", "PGOPTIONS" to "-c x", "PGHOST" to "ambient-host", "PATH" to "/bin")
+
+        PgDumpDumper.replacePgVariables(environment, mapOf("PGHOST" to "db"))
+
+        assertEquals(mapOf("PGHOST" to "db", "PATH" to "/bin"), environment)
+    }
+
+    @Test
     fun `a URL that is not jdbc postgresql is a BackupFailedException`() {
         assertFailsWith<BackupFailedException> { PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:mysql://h/db", "u", "p")) }
     }

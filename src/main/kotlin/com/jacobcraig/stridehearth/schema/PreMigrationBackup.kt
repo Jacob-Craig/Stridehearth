@@ -119,10 +119,8 @@ class PgDumpDumper(
                     ProcessBuilder(command, "--format=custom", "--file=$target")
                         .redirectErrorStream(true)
                         .redirectOutput(log.toFile())
-                        .apply {
-                            environment().keys.removeIf { it.startsWith("PG") }
-                            environment().putAll(env)
-                        }.start()
+                        .apply { replacePgVariables(environment(), env) }
+                        .start()
                 } catch (e: IOException) {
                     throw BackupFailedException("could not run $command (${e.message}).", e)
                 }
@@ -144,8 +142,36 @@ class PgDumpDumper(
          * The `PG*` variables for [connection]. Understood from the JDBC URL: host, port, database, `user`,
          * `password`, `ssl=true` and `sslmode` (to PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey`. Everything
          * else (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The
-         * connection's own username and password win over the URL's.
+         * connection's own username and password win over the URL's. Not understood: `user:password@` in the
+         * authority (pgjdbc does not read it either), a PKCS#8 DER `sslkey` (libpq wants PEM, so give pg_dump a PEM
+         * key), and a replica listed first among several hosts (the first host is dumped as listed).
          */
+        /** Drops every ambient `PG*` variable from [environment] (a service file, options, a password file...) and sets [env]. */
+        fun replacePgVariables(
+            environment: MutableMap<String, String>,
+            env: Map<String, String>,
+        ) {
+            environment.keys.removeIf { it.startsWith("PG") }
+            environment.putAll(env)
+        }
+
+        private fun decode(raw: String): String =
+            try {
+                URLDecoder.decode(raw, StandardCharsets.UTF_8)
+            } catch (e: IllegalArgumentException) {
+                throw BackupFailedException("cannot understand the JDBC URL (${e.message}).", e)
+            }
+
+        /**
+         * `ssl=true` verifies the server's certificate and host name in pgjdbc by default, so it is `verify-full`; with
+         * pgjdbc's `NonValidatingFactory` it verifies nothing, which is libpq's `require`.
+         */
+        private fun sslModeFromSslParameter(params: Map<String, String>): String? {
+            val ssl = params["ssl"]
+            if (ssl == null || ssl.equals("false", true)) return null
+            return if (params["sslfactory"].orEmpty().endsWith("NonValidatingFactory")) "require" else "verify-full"
+        }
+
         fun libpqEnvironment(connection: DatabaseConnection): Map<String, String> {
             val url = connection.jdbcUrl
             val uri =
@@ -169,12 +195,9 @@ class PgDumpDumper(
                 (uri.rawQuery ?: "")
                     .split('&')
                     .filter { it.isNotEmpty() }
-                    .associate {
-                        val key = URLDecoder.decode(it.substringBefore('='), StandardCharsets.UTF_8)
-                        key to URLDecoder.decode(it.substringAfter('=', ""), StandardCharsets.UTF_8)
-                    }
-            val database = URLDecoder.decode(uri.rawPath.orEmpty().removePrefix("/"), StandardCharsets.UTF_8)
-            val sslMode = params["sslmode"] ?: if (params["ssl"].let { it != null && !it.equals("false", true) }) "verify-full" else null
+                    .associate { decode(it.substringBefore('=')) to decode(it.substringAfter('=', "")) }
+            val database = decode(uri.rawPath.orEmpty().removePrefix("/"))
+            val sslMode = params["sslmode"] ?: sslModeFromSslParameter(params)
             return buildMap {
                 if (host.isNotEmpty()) put("PGHOST", host)
                 if (port.isNotEmpty()) put("PGPORT", port)

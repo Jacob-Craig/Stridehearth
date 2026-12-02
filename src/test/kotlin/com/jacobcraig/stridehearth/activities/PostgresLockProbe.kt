@@ -92,7 +92,7 @@ class PostgresLockProbe(
                     .sql(
                         "SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid " +
                             "WHERE l.locktype <> 'advisory' AND NOT l.granted AND a.datname = current_database() " +
-                            "AND (CAST(:statement AS text) IS NULL OR a.query LIKE '%' || CAST(:statement AS text) || '%')",
+                            "AND (CAST(:statement AS text) IS NULL OR strpos(a.query, CAST(:statement AS text)) > 0)",
                     ).param("statement", statementMentioning)
                     .query(Int::class.java)
                     .list()

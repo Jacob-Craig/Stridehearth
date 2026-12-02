@@ -44,7 +44,7 @@ import java.time.Instant
 @SpringBootTest
 @Import(TestcontainersConfiguration::class)
 @AutoConfigureMockMvc
-@TestPropertySource(properties = ["stridehearth.storage.temp-dir=build/temp-test-batch-persistence"])
+@TestPropertySource(properties = ["stridehearth.storage.temp-dir=build/temp-test-batches"])
 @WithUserDetails(value = "batch_race_runner", setupBefore = TestExecutionEvent.TEST_EXECUTION)
 class ImportBatchPersistenceIntegrationTest {
     @Autowired
