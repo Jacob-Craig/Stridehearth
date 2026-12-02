@@ -107,6 +107,11 @@ since. If you use an auto-updater anyway, pin an exact `X.Y.Z` or digest, which 
 `stridehearth` container from it, for example with Watchtower's `com.centurylinklabs.watchtower.enable=false`
 label), and upgrade by hand as above.
 
+A digest pin is also something an updater has to be taught to move. Renovate and Dependabot update a digest only
+when the reference carries a tag as well (`image:tag@sha256:…`) and the tool is configured to track digests (for
+Renovate, the `docker:pinDigests` preset; for Dependabot, the `docker` ecosystem pointed at your compose file). A bare
+`@sha256:…` reference is never updated by them, so treat it as a manual upgrade.
+
 ## Backups and going back
 
 When a Stridehearth upgrade has pending database migrations, the Server first writes a `pg_dump` of its database to

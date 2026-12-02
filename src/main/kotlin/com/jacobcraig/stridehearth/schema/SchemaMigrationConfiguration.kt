@@ -49,10 +49,6 @@ class SchemaMigrationConfiguration {
         properties: BackupProperties,
         connectionDetails: JdbcConnectionDetails,
     ) {
-        if (!properties.enabled) {
-            log.warn("stridehearth.backup.enabled is false: migrating without a pre-migration backup.")
-            return
-        }
         val info = flyway.info()
         val from = info.current()?.version?.version ?: return
         val to =
@@ -61,6 +57,10 @@ class SchemaMigrationConfiguration {
                 .maxByOrNull { it.version }
                 ?.version
                 ?.version ?: return
+        if (!properties.enabled) {
+            log.warn("stridehearth.backup.enabled is false: migrating $from to $to without a pre-migration backup.")
+            return
+        }
         val connection = DatabaseConnection(connectionDetails.jdbcUrl, connectionDetails.username, connectionDetails.password)
         PreMigrationBackup(Path.of(properties.dir), PgDumpDumper(properties.pgDumpCommand), properties.keep)
             .take(connection, from, to)
