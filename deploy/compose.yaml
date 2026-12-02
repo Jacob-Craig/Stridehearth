@@ -10,7 +10,7 @@ services:
     # without anyone choosing to (ADR-0010). No Release has been tagged yet, so this pins the Edge Build by digest.
     # Once one exists, prefer a version: ghcr.io/jacob-craig/stridehearth:X.Y.Z
     # Dependabot does not bump this pin; change it by hand when you choose to upgrade (docs/self-hosting.md).
-    image: ghcr.io/jacob-craig/stridehearth@sha256:dab9a1ca49ae3e596046811bd46acba22dea49f0538890f7f201fdf2ef838a47
+    image: ghcr.io/jacob-craig/stridehearth@sha256:62f59f8cf15f8b9634c8779efdc5d78f5445167a1f69bac0f9a4dc93ecbd2b06
     restart: unless-stopped
     ports:
       # Plain HTTP, reachable only from this host. Put a TLS-terminating reverse proxy in front for remote access.

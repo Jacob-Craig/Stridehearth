@@ -163,6 +163,21 @@ class FitActivityParserTest {
     }
 
     @Test
+    fun `parses the real ActivityRepairTool output of a truncated file, whose rebuilt session has no distance`() {
+        // corrupt_sample_repaired.fit is what Garmin's ActivityRepairTool 21.223.0 wrote for corrupt_sample.fit. The tool
+        // rebuilds the session, lap and activity messages, but leaves the session's total_distance and sport unset.
+        val repairedBytes = ClassPathResource("runs/corrupt_sample_repaired.fit").inputStream.use { it.readAllBytes() }
+        val parser = FitActivityParser(CountingRepairer(repairedBytes))
+
+        val activity = parser.parse(ByteArrayResource(corruptBytes)).single()
+
+        assertEquals(7.66984, activity.distance, 1e-3)
+        assertEquals(2593, activity.timeTakenSeconds)
+        assertEquals(ActivitySport.WORKOUT, activity.sport)
+        assertNotNull(activity.telemetry)
+    }
+
+    @Test
     fun `parse File performs single retry repair on damaged file`(
         @TempDir tempDir: File,
     ) {
