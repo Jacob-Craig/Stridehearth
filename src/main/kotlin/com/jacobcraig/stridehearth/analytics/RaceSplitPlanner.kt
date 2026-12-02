@@ -57,6 +57,11 @@ data class RaceSplitPlan(
  * Each interval takes `T · w / Σw`. Splits are cut at multiples of [unitMeters] from the start, an interval crossing a
  * boundary being shared in proportion to distance; the last split is partial, and its cumulative time is exactly `T`.
  *
+ * Elevation gain and loss count only rises and falls of at least [CLIMB_HYSTERESIS_METERS] between turning points of
+ * the cleaned altitude, so GPS altitude noise that survives smoothing does not add up to climb that is not there (the
+ * course's total climb feeds the Course Derating of "Use predicted time"). A counted rise counts in full, from its
+ * valley to its peak. Grades and the elevation profile use the cleaned altitude as it is.
+ *
  * A pure function with no persistence.
  */
 object RaceSplitPlanner {
@@ -65,6 +70,9 @@ object RaceSplitPlanner {
 
     /** The largest **Split Bias** either way, in percent. */
     const val MAX_BIAS_PCT = 5.0
+
+    /** The smallest rise or fall between turning points of the altitude that counts as elevation gain or loss. */
+    const val CLIMB_HYSTERESIS_METERS = 3.0
 
     /** The most points an elevation profile has. */
     const val PROFILE_POINTS = 500
@@ -185,29 +193,38 @@ object RaceSplitPlanner {
         val loss: Double,
     )
 
-    /** The course's cleaned altitude at the samples that have one, against distance from the start. */
+    /**
+     * The course's cleaned altitude at the samples that have one, against distance from the start, and [climb]: the
+     * same altitude with every rise or fall under [CLIMB_HYSTERESIS_METERS] between turning points flattened out.
+     */
     private class Altitude(
         private val x: DoubleArray,
         private val alt: DoubleArray,
     ) {
+        private val climb = hysteresis(alt, CLIMB_HYSTERESIS_METERS)
+
         fun at(distance: Double): Double = interpolate(x, alt, distance)
 
-        /** The climb and descent between [from] and [to]: over the samples strictly between them and both ends. */
+        /**
+         * The climb and descent between [from] and [to], over the samples strictly between them and both ends, of the
+         * hysteresis-filtered altitude. That altitude is monotonic between its turning points, so the splits' gains
+         * add up to the course's.
+         */
         fun change(
             from: Double,
             to: Double,
         ): ElevationChange {
             var gain = 0.0
             var loss = 0.0
-            var previous = at(from)
+            var previous = interpolate(x, climb, from)
             var j = firstAbove(x, from)
             while (j < x.size && x[j] < to) {
-                val step = alt[j] - previous
+                val step = climb[j] - previous
                 if (step > 0) gain += step else loss -= step
-                previous = alt[j]
+                previous = climb[j]
                 j++
             }
-            val step = at(to) - previous
+            val step = interpolate(x, climb, to) - previous
             if (step > 0) gain += step else loss -= step
             return ElevationChange(gain, loss)
         }
@@ -222,6 +239,84 @@ object RaceSplitPlanner {
         }
 
         companion object {
+            /**
+             * [alt] with only its turning points' rises and falls of at least [threshold] kept: flat at the first
+             * turning point's altitude before it and at the last one's after it, and between two turning points the
+             * running extreme of [alt] towards the next, so it is monotonic there. Flat at the first sample's altitude
+             * when [alt] never rises or falls by [threshold].
+             */
+            fun hysteresis(
+                alt: DoubleArray,
+                threshold: Double,
+            ): DoubleArray {
+                val turns = turningPoints(alt, threshold)
+                if (turns.isEmpty()) return DoubleArray(alt.size) { alt[0] }
+                val climb = DoubleArray(alt.size)
+                for (j in 0..turns.first()) climb[j] = alt[turns.first()]
+                for ((from, to) in turns.zipWithNext()) {
+                    val low = minOf(alt[from], alt[to])
+                    val high = maxOf(alt[from], alt[to])
+                    val rising = alt[to] >= alt[from]
+                    for (j in from + 1..to) {
+                        val extreme = if (rising) max(climb[j - 1], alt[j]) else minOf(climb[j - 1], alt[j])
+                        climb[j] = extreme.coerceIn(low, high)
+                    }
+                }
+                for (j in turns.last() until alt.size) climb[j] = alt[turns.last()]
+                return climb
+            }
+
+            /**
+             * The indices of [alt]'s turning points: each valley or peak from which it then rises or falls by at least
+             * [threshold], and the last extreme it reached. Empty when it never moves by [threshold].
+             */
+            private fun turningPoints(
+                alt: DoubleArray,
+                threshold: Double,
+            ): List<Int> {
+                val turns = mutableListOf<Int>()
+                // Before the first turn the direction is unknown, so the lowest and highest samples are both candidates.
+                var low = 0
+                var high = 0
+                var rising: Boolean? = null
+                var extreme = 0
+                for (j in 1 until alt.size) {
+                    when (rising) {
+                        null -> {
+                            if (alt[j] < alt[low]) low = j
+                            if (alt[j] > alt[high]) high = j
+                            if (alt[j] - alt[low] >= threshold) {
+                                turns += low
+                                rising = true
+                                extreme = j
+                            } else if (alt[high] - alt[j] >= threshold) {
+                                turns += high
+                                rising = false
+                                extreme = j
+                            }
+                        }
+                        true ->
+                            if (alt[j] > alt[extreme]) {
+                                extreme = j
+                            } else if (alt[extreme] - alt[j] >= threshold) {
+                                turns += extreme
+                                rising = false
+                                extreme = j
+                            }
+                        false ->
+                            if (alt[j] < alt[extreme]) {
+                                extreme = j
+                            } else if (alt[j] - alt[extreme] >= threshold) {
+                                turns += extreme
+                                rising = true
+                                extreme = j
+                            }
+                    }
+                }
+                if (rising != null) turns += extreme
+                return turns
+            }
+
             /** The samples of [altitude] (parallel to [x]) that have one, or null when none does. */
             fun of(
                 altitude: List<Double?>,

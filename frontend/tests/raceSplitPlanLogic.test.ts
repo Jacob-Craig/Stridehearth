@@ -31,22 +31,60 @@ const PREDICTIONS = [
 describe('predictedGoal', () => {
   it("scales the nearest race distance's predicted time to the course by Riegel's exponent 1.06", () => {
     // 5400 × (21300 / 21097.5)^1.06 = 5454.96 s, rounded.
-    expect(predictedGoal(21300, PREDICTIONS)).toEqual({ distance: 'HALF_MARATHON', seconds: 5455 });
+    expect(predictedGoal(21300, PREDICTIONS)).toEqual({
+      distance: 'HALF_MARATHON',
+      seconds: 5455,
+      extrapolated: false,
+    });
   });
 
   it('takes the predicted time unscaled on a course of exactly the race distance', () => {
-    expect(predictedGoal(10000, PREDICTIONS)).toEqual({ distance: 'TEN_K', seconds: 2500 });
+    expect(predictedGoal(10000, PREDICTIONS)).toEqual({
+      distance: 'TEN_K',
+      seconds: 2500,
+      extrapolated: false,
+    });
   });
 
   it('makes a course shorter than the race distance faster', () => {
     // 1200 × (4600 / 5000)^1.06 = 1098.49 s.
-    expect(predictedGoal(4600, PREDICTIONS)).toEqual({ distance: 'FIVE_K', seconds: 1098 });
+    expect(predictedGoal(4600, PREDICTIONS)).toEqual({
+      distance: 'FIVE_K',
+      seconds: 1098,
+      extrapolated: false,
+    });
   });
 
-  it('suggests nothing for a course more than 10% from every race distance', () => {
-    // 30 km is 29% short of the Marathon and 42% over the Half.
-    expect(predictedGoal(30000, PREDICTIONS)).toBeNull();
-    expect(predictedGoal(4400, PREDICTIONS)).toBeNull();
+  it('extrapolates from the nearest race distance for a course more than 10% from every one', () => {
+    // 30 km is 8902.5 m over the Half and 12195 m short of the Marathon:
+    // 5400 × (30000 / 21097.5)^1.06 = 7842.55 s.
+    expect(predictedGoal(30000, PREDICTIONS)).toEqual({
+      distance: 'HALF_MARATHON',
+      seconds: 7843,
+      extrapolated: true,
+    });
+    // 4.4 km is 12% short of the 5K: 1200 × (4400 / 5000)^1.06 = 1047.93 s.
+    expect(predictedGoal(4400, PREDICTIONS)).toEqual({
+      distance: 'FIVE_K',
+      seconds: 1048,
+      extrapolated: true,
+    });
+  });
+
+  it("spreads the race distance's climb Course Derating over the course's own length", () => {
+    // The 10K's 2600 s is 2500 s derated by 1.04, 100 m of climb over 10 km. Over a 15 km course the same
+    // climb adds 4 × 100 / 15000 = 2.67%: 2500 × 1.026667 × (15000 / 10000)^1.06 = 3944.81 s.
+    const derated = [{ ...PREDICTIONS[1]!, predictedSeconds: 2600, courseFactor: 1.04 }];
+    expect(predictedGoal(15000, derated)).toEqual({
+      distance: 'TEN_K',
+      seconds: 3945,
+      extrapolated: true,
+    });
+  });
+
+  it('suggests nothing when the scaled time is outside the Goal Times the API accepts', () => {
+    // 1200 × (200 / 5000)^1.06 = 39.6 s, under a minute.
+    expect(predictedGoal(200, PREDICTIONS)).toBeNull();
   });
 
   it('suggests nothing without predictions', () => {

@@ -312,11 +312,11 @@ How much slower race-day conditions make a Race Prognosis: its time multiplied b
 _Avoid_: Course adjustment, course correction
 
 **Race Split Plan**:
-A target time for every Split (each km or mile from the start, the last one partial) over an existing Activity's route that holds Grade-Adjusted effort even and sums exactly to a Goal Time. Each stretch of the Cleaned Activity Details takes time in proportion to its distance times Minetti's cost ratio at its grade (the inverse of Grade-Adjusted Pace), so climbs are slower; a descent is never planned more than 15% faster than the flat (a cost ratio of at least 0.85, which binds on anything steeper than about −3%). A Split Bias then tilts it. Only for a Run, Walk or Hike with a GPS route. Computed whenever it is asked for, never stored.
+A target time for every Split (each km or mile from the start, the last one partial) over an existing Activity's route that holds Grade-Adjusted effort even and sums exactly to a Goal Time. Each stretch of the Cleaned Activity Details takes time in proportion to its distance times Minetti's cost ratio at its grade (the inverse of Grade-Adjusted Pace), so climbs are slower; a descent is never planned more than 15% faster than the flat (a cost ratio of at least 0.85, which binds on anything steeper than about −3%). A Split Bias then tilts it. Each Split's elevation gain and loss, and the course's total climb, count only rises and falls of at least 3 m between turning points of the cleaned altitude (each in full, valley to peak), so GPS altitude noise does not add up to climb that is not there; grades and the elevation profile use the cleaned altitude as it is. Only for a Run, Walk or Hike with a GPS route. Computed whenever it is asked for, never stored.
 _Avoid_: PacePro, pace plan, pacing strategy
 
 **Goal Time**:
-The finish time a Race Split Plan's Splits add up to, from one minute to a day. It starts at the Activity's own time; "Use predicted time" takes the Race Prognosis of the race distance within 10% of the course's length, Course Derated for the course's climb and scaled to its length by Riegel's formula (time × (course / race distance)^1.06).
+The finish time a Race Split Plan's Splits add up to, from one minute to a day. It starts at the Activity's own time; "Use predicted time" takes the Race Prognosis of the race distance nearest the course's length, at any length, scaled to the course's length by Riegel's formula (time × (course / race distance)^1.06) and Course Derated for the course's climb over the course's own length (1 + 4 × climb / course length). It is labelled an extrapolation when the course is more than 10% from that race distance.
 _Avoid_: Target time, race goal
 
 **Split Bias**:

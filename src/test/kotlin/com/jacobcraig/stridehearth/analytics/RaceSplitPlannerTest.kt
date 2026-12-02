@@ -4,7 +4,13 @@ import com.jacobcraig.stridehearth.system.ActivitySport
 import com.jacobcraig.stridehearth.system.fit.FitTelemetry
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.Random
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -184,6 +190,104 @@ class RaceSplitPlannerTest {
             assertNear(-5.0, plan.splits[3].avgGradePct!!, 0.1)
             assertNear(50.0, plan.splits[3].elevationLossM!!, 1.0)
             assertNear(100.0, plan.elevationGainM!!, 1.0)
+        }
+    }
+
+    @Nested
+    inner class ClimbNoise {
+        /**
+         * GPS-only altitude as a watch records it: an error that wanders over about a minute (3 m standard deviation)
+         * plus about 0.7 m of jitter from fix to fix, stored at the FIT file's 0.2 m resolution. Seeded, so every run
+         * sees the same course.
+         */
+        private fun gpsAltitude(
+            trueAltitude: (distance: Double) -> Double,
+            seed: Long,
+        ): (Double) -> Float {
+            val random = Random(seed)
+            val decay = exp(-1.0 / 60)
+            val cache = HashMap<Double, Float>()
+            var drift = 0.0
+            return { d ->
+                cache.getOrPut(d) {
+                    drift = decay * drift + sqrt(1 - decay * decay) * 3.0 * random.nextGaussian()
+                    val recorded = trueAltitude(d) + drift + 0.7 * random.nextGaussian()
+                    (Math.round(recorded * 5) / 5.0).toFloat()
+                }
+            }
+        }
+
+        /** The sum of every rise of the cleaned altitude, which is what the course's climb used to be. */
+        private fun rawClimb(cleaned: CleanedTelemetry): Double {
+            val alt = cleaned.altitude.filterNotNull()
+            return alt.zipWithNext().sumOf { (a, b) -> max(0.0, (b - a).toDouble()) }
+        }
+
+        @Test
+        fun `noisy GPS altitude on a flat 10 km counts well under half the climb a plain sum of rises does`() {
+            (1L..5L).forEach { seed ->
+                val noisy = course(2501, altitudeAt = gpsAltitude({ 30.0 }, seed))
+                val raw = rawClimb(noisy)
+                val climb = plan(noisy, 3000.0).elevationGainM!!
+
+                // A plain sum of rises gives about 450 m on these courses; the hysteresis keeps about 190 m, the
+                // minute-long drift that no filter can tell from a real 5 m rise.
+                assertTrue(raw > 400.0, "seed $seed: the noise should be realistic, raw climb $raw")
+                assertTrue(climb < 0.5 * raw, "seed $seed: climb $climb from raw $raw")
+            }
+        }
+
+        @Test
+        fun `noisy GPS altitude over a 100 m hill keeps the hill's climb and sheds most of the noise`() {
+            (1L..5L).forEach { seed ->
+                val noisy =
+                    course(1001, altitudeAt = gpsAltitude({ d -> if (d <= 2000) 0.05 * d else 100 - 0.05 * (d - 2000) }, seed))
+                val raw = rawClimb(noisy)
+                val plan = plan(noisy, 1200.0)
+                val climb = plan.elevationGainM!!
+
+                // About 197 m from a plain sum of rises; about 115 m with the hysteresis.
+                assertTrue(climb in 100.0..130.0, "seed $seed: climb $climb (raw $raw)")
+                assertNear(climb, plan.splits.sumOf { it.elevationGainM!! }, 1e-6, "seed $seed: splits add up")
+            }
+        }
+
+        @Test
+        fun `undulations under 3 m are no climb, and do not change a split's grade`() {
+            // 1.25 m either side of 30 m every 100 m: 2.5 m from trough to crest, after smoothing a little less.
+            val rolling = course(2501) { d -> (30 + 1.25 * sin(2 * PI * d / 100)).toFloat() }
+            val plan = plan(rolling, 3000.0)
+
+            assertEquals(0.0, plan.elevationGainM!!, 1e-9)
+            plan.splits.forEach {
+                assertEquals(0.0, it.elevationGainM!!, 1e-9)
+                assertEquals(0.0, it.elevationLossM!!, 1e-9)
+            }
+        }
+
+        @Test
+        fun `rises of 3 m or more count in full, from valley to peak`() {
+            // A 5 m step up and back down every 500 m: 100 m at +5 %, 150 m at 35 m, 100 m at -5 %, 150 m at 30 m.
+            val bumps =
+                course(2501) { d ->
+                    val p = d % 500
+                    (
+                        when {
+                            p <= 100 -> 30 + 0.05 * p
+                            p <= 250 -> 35.0
+                            p <= 350 -> 35 - 0.05 * (p - 250)
+                            else -> 30.0
+                        }
+                    ).toFloat()
+                }
+            val plan = plan(bumps, 3000.0)
+
+            // Twenty bumps of 5 m. Smoothing lifts the very first sample by 0.1 m, so the first bump climbs 4.9 m.
+            assertNear(100.0, plan.elevationGainM!!, 0.15)
+            plan.splits.forEach {
+                assertNear(10.0, it.elevationGainM!!, 0.15, "split ${it.index} gain")
+                assertNear(10.0, it.elevationLossM!!, 1e-4, "split ${it.index} loss")
+            }
         }
     }
 
