@@ -129,6 +129,8 @@ export const dashboardRoute = createRoute({
       // Prefetched so the chart draws with the page, but never awaited into a failure: a PMC that
       // cannot be loaded shows its error inside its own panel.
       context.queryClient.prefetchQuery(queries.pmc),
+      // So is the Polarized Load Focus, whose panel shows its own error.
+      context.queryClient.prefetchQuery(queries.loadFocus),
       // The progression is fetched alongside but never fails the route: its card shows its own error.
       context.queryClient.prefetchQuery(queries.progression),
       // So is the Pace-Duration Curve, whose section shows its own error.
