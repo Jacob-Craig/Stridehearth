@@ -40,8 +40,9 @@ import java.time.ZoneId
  * - 8: Cadence-lock requires heart rate to follow cadence, so steady true heart rate at step rate is kept (#52).
  * - 9: Detected Intervals of Runs (#47).
  * - 10: Workout Type of Runs (#48); Detected Intervals smooth each moving stretch on its own (#102).
+ * - 12: Seiler zone seconds of Runs, for Polarized Load Focus (#49).
  */
-const val DERIVED_DATA_VERSION: Short = 10
+const val DERIVED_DATA_VERSION: Short = 12
 
 /**
  * The derived-data module (ADR-0014): the only writer of `activity_derived_metrics`, which holds one row per

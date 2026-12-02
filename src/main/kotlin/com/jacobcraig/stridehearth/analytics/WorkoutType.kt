@@ -52,20 +52,23 @@ data class WorkoutEvidence(
         /** Index of Friel's Z4 in the zone lists: its lower bound is where the threshold zone starts. */
         private const val Z4 = 3
 
-        /** Evidence for a Run from its [cleaned] details, GAP, [power] and [intervals], against [thresholds]. */
+        /**
+         * Evidence for a Run from its [cleaned] details, GAP, [power] and [intervals], against [thresholds], with
+         * [zones] its seconds in each Seiler zone against the same Thresholds.
+         */
         internal fun of(
             cleaned: CleanedTelemetry,
             gapSpeed: Array<Float?>,
             power: Array<Short?>,
             intervals: List<DetectedInterval>,
             thresholds: ThresholdsOn,
+            zones: SeilerZoneSeconds? = SeilerZoneSeconds.of(cleaned, gapSpeed, thresholds),
         ): WorkoutEvidence {
             val moving = MovingSeries.of(cleaned, gapSpeed, power)
-            val zones = ZoneSeconds.of(cleaned, gapSpeed, thresholds)
             return WorkoutEvidence(
                 thresholdWorkIntervals = intervals.count { it.isWork && atThreshold(it, thresholds) },
                 tempoSeconds = zones?.zone2 ?: 0,
-                easyShare = zones?.let { it.zone1.toDouble() / it.placed },
+                easyShare = zones?.let { it.zone1.toDouble() / it.total },
                 raceIntensity = raceIntensity(moving, thresholds),
                 distanceMeters = distance(cleaned),
             )
@@ -103,57 +106,6 @@ data class WorkoutEvidence(
                 return moving.heartRate.filterNotNull().average() / lthr
             }
             return null
-        }
-    }
-}
-
-/** Seconds of a Run's Moving Time in Seiler's zone 1 and zone 2, of [placed] seconds in a zone at all. */
-private class ZoneSeconds(
-    val zone1: Int,
-    val zone2: Int,
-    val placed: Int,
-) {
-    companion object {
-        /** The seconds in each zone, or null when the Thresholds and streams place no sample in a zone. */
-        fun of(
-            cleaned: CleanedTelemetry,
-            gapSpeed: Array<Float?>,
-            thresholds: ThresholdsOn,
-        ): ZoneSeconds? {
-            val t = cleaned.t
-            val hrZones = thresholds.lthr?.let { Zones.heartRate(it, thresholds.maxHr) }
-            val paceZones = thresholds.thresholdSpeedMps?.let { Zones.pace(it) }
-            // Steps that are not recording pauses, and of those the ones moving.
-            val moving =
-                (1 until t.size).filter {
-                    t[it] - t[it - 1] in 1..RunMetrics.RECORDING_PAUSE_SECONDS && (cleaned.speed[it] ?: 0f) >= RunMetrics.MOVING_SPEED_MPS
-                }
-            val heartRateSteps = moving.count { cleaned.heartRate[it] != null }
-            val useHeartRate = hrZones != null && heartRateSteps > 0 && heartRateSteps >= RunMetrics.MIN_COVERAGE * moving.size
-            val seilerZoneOf: (Int) -> Int? =
-                when {
-                    useHeartRate -> { i ->
-                        cleaned.heartRate[i]?.let { bpm -> hrZones!!.last { it.lowerBpm == null || bpm >= it.lowerBpm }.seilerZone }
-                    }
-                    paceZones != null -> { i ->
-                        gapSpeed[i]?.let { v -> paceZones.last { it.lowerSpeedMps == null || v >= it.lowerSpeedMps }.seilerZone }
-                    }
-                    else -> return null
-                }
-            var zone1 = 0
-            var zone2 = 0
-            var placed = 0
-            for (i in moving) {
-                val seiler = seilerZoneOf(i) ?: continue
-                val dt = t[i] - t[i - 1]
-                placed += dt
-                if (seiler == 1) {
-                    zone1 += dt
-                } else if (seiler == 2) {
-                    zone2 += dt
-                }
-            }
-            return if (placed == 0) null else ZoneSeconds(zone1, zone2, placed)
         }
     }
 }
