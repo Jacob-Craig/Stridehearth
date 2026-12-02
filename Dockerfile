@@ -7,7 +7,7 @@
 # Base images are pinned by tag and digest; Dependabot (.github/dependabot.yml) updates both.
 
 # ---- Node, borrowed by the build stage to bundle the SPA (major version as in frontend/.nvmrc) ----
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node
 
 # ---- Build: the Spring Boot jar with the SPA inside, split into its layers ----
 FROM eclipse-temurin:17-jdk-noble@sha256:1bedb04434bd275ef072355e9caec2a22be5240fbe82ad51a59323f2bbcab4a6 AS build
