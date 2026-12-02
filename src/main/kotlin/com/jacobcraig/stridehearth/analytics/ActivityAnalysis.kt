@@ -23,7 +23,9 @@ import com.jacobcraig.stridehearth.system.fit.FitTelemetry
  * [detectedIntervals] ([IntervalDetector]), the **Detected Intervals** of a Run, are read from the same GAP stream and
  * plausible power; a steady Run, a Run without GAP, and every other sport have none. [workoutEvidence] ([WorkoutEvidence])
  * is what a Run's **Workout Type** is classified from, against the same Thresholds, so it belongs to
- * [thresholdDependent] too; it exists for a Run with GAP only.
+ * [thresholdDependent] too; it exists for a Run with GAP only. So do [zoneSeconds], the Run's seconds in each of Seiler's
+ * zones against the same Thresholds ([SeilerZoneSeconds.of]), which **Polarized Load Focus** adds up; null as well when
+ * no sample can be placed in a zone.
  *
  * No Spring and no I/O.
  */
@@ -37,9 +39,10 @@ class ActivityAnalysis private constructor(
     val vo2max: Vo2maxResult?,
     val detectedIntervals: List<DetectedInterval>,
     val workoutEvidence: WorkoutEvidence?,
+    val zoneSeconds: SeilerZoneSeconds?,
 ) {
     /** The derived data that depends on the Thresholds in force on the Activity's date. */
-    val thresholdDependent: ThresholdDependentMetrics get() = ThresholdDependentMetrics(trainingLoad, vo2max, workoutEvidence)
+    val thresholdDependent: ThresholdDependentMetrics get() = ThresholdDependentMetrics(trainingLoad, vo2max, workoutEvidence, zoneSeconds)
 
     companion object {
         /**
@@ -79,9 +82,10 @@ class ActivityAnalysis private constructor(
             val vo2max = if (sport == ActivitySport.RUN) Vo2maxEstimator.estimate(cleaned, gapSpeed, thresholds, conditions) else null
             val detectedIntervals =
                 if (sport == ActivitySport.RUN && gapSpeed != null) IntervalDetector.detect(cleaned, gapSpeed, power) else emptyList()
+            val zoneSeconds = gapSpeed?.takeIf { sport == ActivitySport.RUN }?.let { SeilerZoneSeconds.of(cleaned, it, thresholds) }
             val workoutEvidence =
                 if (sport == ActivitySport.RUN && gapSpeed != null) {
-                    WorkoutEvidence.of(cleaned, gapSpeed, power, detectedIntervals, thresholds)
+                    WorkoutEvidence.of(cleaned, gapSpeed, power, detectedIntervals, thresholds, zoneSeconds)
                 } else {
                     null
                 }
@@ -95,6 +99,7 @@ class ActivityAnalysis private constructor(
                 vo2max,
                 detectedIntervals,
                 workoutEvidence,
+                zoneSeconds,
             )
         }
 

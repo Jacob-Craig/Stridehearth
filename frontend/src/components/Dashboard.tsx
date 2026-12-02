@@ -1,10 +1,12 @@
 import { Link } from '@tanstack/react-router';
 import type {
   CriticalSpeedResponseDto,
+  LoadFocusResponseDto,
   PeakEffortsResponseDto,
   PersonalRecordDto,
   PersonalRecordSlotDto,
 } from '../api/generated/types.gen';
+import { LoadFocusPanel } from '../features/load-focus/LoadFocusPanel';
 import { PaceDurationCurve, type QueryState } from '../features/pace-duration/PaceDurationCurve';
 import { PmcPanel, type PmcQueryState } from '../features/pmc/PmcPanel';
 import {
@@ -25,6 +27,7 @@ interface DashboardProps {
   userId: number | undefined;
   personalRecordSlots: readonly PersonalRecordSlotDto[];
   pmc: PmcQueryState;
+  loadFocus: QueryState<LoadFocusResponseDto>;
   progression: ProgressionState;
   peakEfforts: QueryState<PeakEffortsResponseDto>;
   criticalSpeed: QueryState<CriticalSpeedResponseDto>;
@@ -34,6 +37,7 @@ export function Dashboard({
   userId,
   personalRecordSlots,
   pmc,
+  loadFocus,
   progression,
   peakEfforts,
   criticalSpeed,
@@ -87,6 +91,8 @@ export function Dashboard({
       </section>
 
       <PmcPanel pmc={pmc} />
+
+      <LoadFocusPanel loadFocus={loadFocus} />
 
       <PaceDurationCurve peakEfforts={peakEfforts} criticalSpeed={criticalSpeed} />
 

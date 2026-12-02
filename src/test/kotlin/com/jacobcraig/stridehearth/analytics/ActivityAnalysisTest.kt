@@ -83,7 +83,7 @@ class ActivityAnalysisTest {
         // 120 s of Moving Time without heart rate.
         assertEquals(Vo2maxResult.Unavailable(Vo2maxUnavailableReason.NO_HEART_RATE), analysis.vo2max)
         assertEquals(
-            ThresholdDependentMetrics(analysis.trainingLoad, analysis.vo2max, analysis.workoutEvidence),
+            ThresholdDependentMetrics(analysis.trainingLoad, analysis.vo2max, analysis.workoutEvidence, analysis.zoneSeconds),
             analysis.thresholdDependent,
         )
     }

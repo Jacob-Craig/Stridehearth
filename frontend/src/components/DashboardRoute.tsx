@@ -3,6 +3,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { match } from 'ts-pattern';
 import { dashboardQueryOptions } from '../api/dashboard';
+import { loadFocusQueryOptions } from '../api/loadFocus';
 import { criticalSpeedQueryOptions, peakEffortsQueryOptions } from '../api/paceDuration';
 import { personalRecordProgressionQueryOptions } from '../api/personalRecords';
 import { pmcQueryOptions } from '../api/pmc';
@@ -17,6 +18,7 @@ const authenticatedApi = getRouteApi('/authenticated');
 export const dashboardQueries = (userId: number | undefined) => ({
   dashboard: dashboardQueryOptions(userId),
   pmc: pmcQueryOptions(userId),
+  loadFocus: loadFocusQueryOptions(userId),
   progression: personalRecordProgressionQueryOptions(userId),
   peakEfforts: peakEffortsQueryOptions(userId),
   criticalSpeed: criticalSpeedQueryOptions(userId),
@@ -45,11 +47,14 @@ export function DashboardRoute() {
   // Likewise the Pace-Duration Curve: each of its queries fails only its own section.
   const peakEfforts = useQuery({ ...queries.peakEfforts, refetchOnMount: false });
   const criticalSpeed = useQuery({ ...queries.criticalSpeed, refetchOnMount: false });
+  // And the Polarized Load Focus, whose panel shows its own error.
+  const loadFocus = useQuery({ ...queries.loadFocus, refetchOnMount: false });
   return (
     <Dashboard
       userId={user.id}
       personalRecordSlots={data.personalRecordSlots}
       pmc={{ data: pmc.data, isError: pmc.isError }}
+      loadFocus={queryState(loadFocus)}
       progression={match(progression)
         .returnType<ProgressionState>()
         .with({ status: 'success' }, ({ data }) => ({

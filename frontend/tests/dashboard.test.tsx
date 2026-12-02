@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   DashboardResponseDto,
+  LoadFocusResponseDto,
+  LoadFocusWindowDto,
   PersonalRecordDto,
   PersonalRecordProgressionResponseDto,
   PersonalRecordSlotDto,
@@ -81,6 +83,46 @@ const CRITICAL_SPEED_URL = '/api/athlete/critical-speed';
 // An athlete with no Peak Efforts and so no Critical Speed model: the Pace-Duration Curve's empty state.
 const NO_PEAK_EFFORTS = { windowDays: 90, pace: [], power: [] };
 const RACE_PROGNOSIS_URL = '/api/athlete/race-prognosis';
+const LOAD_FOCUS_URL = '/api/athlete/load-focus';
+
+const CORRIDORS: LoadFocusResponseDto['corridors'] = [
+  { zone: 1, lowerShare: 0.75, upperShare: 0.85 },
+  { zone: 2, lowerShare: 0, upperShare: 0.05 },
+  { zone: 3, lowerShare: 0.15, upperShare: 0.2 },
+];
+
+function focusWindow(
+  z1Minutes: number,
+  z2Minutes: number,
+  z3Minutes: number,
+  distribution: LoadFocusWindowDto['distribution'],
+): LoadFocusWindowDto {
+  const total = z1Minutes + z2Minutes + z3Minutes;
+  const share = (minutes: number) => (total === 0 ? null : minutes / total);
+  return {
+    zone1Seconds: z1Minutes * 60,
+    zone2Seconds: z2Minutes * 60,
+    zone3Seconds: z3Minutes * 60,
+    zone1Share: share(z1Minutes),
+    zone2Share: share(z2Minutes),
+    zone3Share: share(z3Minutes),
+    distribution,
+  };
+}
+
+function loadFocusWith(
+  sevenDay: LoadFocusWindowDto,
+  twentyEightDay: LoadFocusWindowDto,
+): LoadFocusResponseDto {
+  return {
+    timeZone: 'Europe/London',
+    corridors: CORRIDORS,
+    minLabelledSeconds: 3600,
+    days: [{ date: '2026-11-24', sevenDay, twentyEightDay }],
+  };
+}
+
+const NO_LOAD_FOCUS = loadFocusWith(focusWindow(0, 0, 0, null), focusWindow(0, 0, 0, null));
 const NO_RACE_PROGNOSIS: RacePrognosisResponseDto = { current: null, days: [] };
 
 const NO_CRITICAL_SPEED = {
@@ -118,6 +160,7 @@ function stubDashboardApi(
     progressionWith({}),
   ],
   pmc: ReadonlyArray<Stubbed<PmcResponseDto>> = [NO_PMC],
+  loadFocus: ReadonlyArray<Stubbed<LoadFocusResponseDto>> = [NO_LOAD_FOCUS],
 ) {
   const lists: Record<string, ReadonlyArray<Stubbed<object>>> = {
     [DASHBOARD_URL]: responses,
@@ -126,6 +169,7 @@ function stubDashboardApi(
     [PEAK_EFFORTS_URL]: [NO_PEAK_EFFORTS],
     [CRITICAL_SPEED_URL]: [NO_CRITICAL_SPEED],
     [RACE_PROGNOSIS_URL]: [NO_RACE_PROGNOSIS],
+    [LOAD_FOCUS_URL]: loadFocus,
   };
   const served = new Map<string, number>();
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -319,11 +363,77 @@ describe('Dashboard', () => {
     expect(chart.setRange.mock.calls).toEqual([['1y'], ['all'], ['90d']]);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(callsTo(fetchMock, PMC_URL)).toBe(1);
-    // Each Dashboard query once: the Dashboard, progression, PMC, peak efforts, Critical Speed and Race Prognosis.
+    // Each Dashboard query once: the Dashboard, progression, PMC, Load Focus, peak efforts, Critical Speed and
+    // Race Prognosis.
     expect(callsTo(fetchMock, RACE_PROGNOSIS_URL)).toBe(1);
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(callsTo(fetchMock, LOAD_FOCUS_URL)).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
     expect(renderedPmcCharts.charts).toHaveLength(1);
     expect(chart.destroy).not.toHaveBeenCalled();
+  });
+
+  it('shows the 7-day and 28-day Polarized Load Focus against the target corridors', async () => {
+    stubDashboardApi([dashboardWith({})], undefined, undefined, [
+      loadFocusWith(
+        focusWindow(80, 4, 16, 'POLARIZED'),
+        focusWindow(110, 120, 20, 'THRESHOLD_HEAVY'),
+      ),
+    ]);
+    renderApp('/dashboard', runner);
+
+    const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
+    const week = await within(panel).findByRole('article', { name: 'Last 7 days' });
+    expect(within(week).getByText('Polarized')).toBeInTheDocument();
+    expect(within(week).getByText('80%')).toHaveClass('text-emerald-700');
+    expect(within(week).getByText('4%')).toHaveClass('text-emerald-700');
+    expect(within(week).getByText('16%')).toHaveClass('text-emerald-700');
+    expect(within(week).getByText(/target 75–85%/)).toBeInTheDocument();
+    expect(within(week).getByText(/target ≤5%/)).toBeInTheDocument();
+    expect(within(week).getByText(/target 15–20%/)).toBeInTheDocument();
+    expect(within(week).getByText('1 h 40 min zoned')).toBeInTheDocument();
+
+    const month = within(panel).getByRole('article', { name: 'Last 28 days' });
+    expect(within(month).getByText('Threshold-heavy')).toBeInTheDocument();
+    expect(within(month).getByText('48%')).toHaveClass('text-amber-700');
+    expect(within(month).getByText('44%')).toHaveClass('text-amber-700');
+  });
+
+  it('explains how to get a Load Focus when no running is zoned', async () => {
+    stubDashboardApi([dashboardWith({})]);
+    renderApp('/dashboard', runner);
+
+    const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
+    expect(
+      await within(panel).findByText('No zoned running in the last 28 days'),
+    ).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+  });
+
+  it('leaves a window with under an hour of zoned time unlabelled', async () => {
+    stubDashboardApi([dashboardWith({})], undefined, undefined, [
+      loadFocusWith(focusWindow(0, 0, 0, null), focusWindow(40, 0, 5, null)),
+    ]);
+    renderApp('/dashboard', runner);
+
+    const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
+    const week = await within(panel).findByRole('article', { name: 'Last 7 days' });
+    expect(within(week).getByText('No zoned running')).toBeInTheDocument();
+    const month = within(panel).getByRole('article', { name: 'Last 28 days' });
+    expect(within(month).getByText('Label after 1 h 00 min zoned')).toBeInTheDocument();
+  });
+
+  it('keeps a Load Focus failure inside its panel', async () => {
+    stubDashboardApi([dashboardWith({})], undefined, undefined, [{ status: 500 }]);
+    renderApp('/dashboard', runner);
+
+    const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'Your Load Focus could not be loaded.',
+    );
+    expect(screen.getAllByRole('article')).toHaveLength(6);
   });
 
   it('shows the PMC empty state when the athlete has no Training Load', async () => {

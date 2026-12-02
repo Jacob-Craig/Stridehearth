@@ -31,7 +31,8 @@ class ActivityDerivedMetricsRepository(
     private val jdbcClient: JdbcClient,
 ) {
     /**
-     * Stores [gapSpeed], [runMetrics], [thresholdDependent] (the **Training Load** and **VO2max Estimate**) and
+     * Stores [gapSpeed], [runMetrics], [thresholdDependent] (the **Training Load**, **VO2max Estimate**, Workout Type
+     * evidence and Seiler zone seconds) and
      * [conditions] for [activityId] as computed by [version], replacing whatever is stored.
      */
     fun upsert(
@@ -50,11 +51,13 @@ class ActivityDerivedMetricsRepository(
                     efficiency_factor, aerobic_decoupling_pct, decoupling_unavailable_reason, training_load,
                     training_load_method, training_load_unavailable_reason, device_temperature_c, ambient_temperature_c,
                     mean_altitude_m, vo2max_raw, vo2max_unavailable_reason, workout_type, wt_threshold_work_intervals,
-                    wt_tempo_seconds, wt_easy_share, wt_race_intensity, wt_distance_meters, computed_at)
+                    wt_tempo_seconds, wt_easy_share, wt_race_intensity, wt_distance_meters, seiler_z1_seconds,
+                    seiler_z2_seconds, seiler_z3_seconds, computed_at)
                 VALUES (:activityId, :version, :gapSpeed::real[], :movingSeconds, :ngpMps, :efficiencyFactor,
                     :aerobicDecouplingPct, :reason, :trainingLoad, :trainingLoadMethod, :trainingLoadReason,
                     :deviceTemperatureC, :ambientTemperatureC, :meanAltitudeM, :vo2maxRaw, :vo2maxReason, :workoutType,
-                    :wtWorkIntervals, :wtTempoSeconds, :wtEasyShare, :wtRaceIntensity, :wtDistanceMeters, now())
+                    :wtWorkIntervals, :wtTempoSeconds, :wtEasyShare, :wtRaceIntensity, :wtDistanceMeters, :seilerZ1, :seilerZ2,
+                    :seilerZ3, now())
                 ON CONFLICT (activity_id) DO UPDATE
                 SET algorithm_version = EXCLUDED.algorithm_version,
                     gap_speed = EXCLUDED.gap_speed,
@@ -77,6 +80,9 @@ class ActivityDerivedMetricsRepository(
                     wt_easy_share = EXCLUDED.wt_easy_share,
                     wt_race_intensity = EXCLUDED.wt_race_intensity,
                     wt_distance_meters = EXCLUDED.wt_distance_meters,
+                    seiler_z1_seconds = EXCLUDED.seiler_z1_seconds,
+                    seiler_z2_seconds = EXCLUDED.seiler_z2_seconds,
+                    seiler_z3_seconds = EXCLUDED.seiler_z3_seconds,
                     computed_at = EXCLUDED.computed_at
                 """.trimIndent(),
             ).param("activityId", activityId)
@@ -122,6 +128,9 @@ class ActivityDerivedMetricsRepository(
                     wt_easy_share = :wtEasyShare,
                     wt_race_intensity = :wtRaceIntensity,
                     wt_distance_meters = :wtDistanceMeters,
+                    seiler_z1_seconds = :seilerZ1,
+                    seiler_z2_seconds = :seilerZ2,
+                    seiler_z3_seconds = :seilerZ3,
                     computed_at = now()
                 WHERE activity_id = :activityId AND algorithm_version = :version
                 """.trimIndent(),
@@ -142,6 +151,9 @@ class ActivityDerivedMetricsRepository(
             .param("wtEasyShare", evidence?.easyShare, Types.DOUBLE)
             .param("wtRaceIntensity", evidence?.raceIntensity, Types.DOUBLE)
             .param("wtDistanceMeters", evidence?.distanceMeters, Types.DOUBLE)
+            .param("seilerZ1", metrics?.zoneSeconds?.zone1, Types.INTEGER)
+            .param("seilerZ2", metrics?.zoneSeconds?.zone2, Types.INTEGER)
+            .param("seilerZ3", metrics?.zoneSeconds?.zone3, Types.INTEGER)
             .vo2maxParams(metrics)
     }
 

@@ -258,6 +258,14 @@ _Avoid_: Variability, training variety
 Foster's weekly strain: the sum of the last 7 days' Daily Loads times their Monotony. Withheld and undefined whenever Monotony is.
 _Avoid_: Weekly load, stress
 
+**Polarized Load Focus**:
+The share of an athlete's Run time in each of Seiler's three Zones over the 7 and over the 28 days ending on a day, that day included, shown on the Dashboard against its target corridors: 75–85 % in zone 1 (easy), 0–5 % in zone 2 (threshold) and 15–20 % in zone 3 (high). Each Run's moving time is placed in Zones against the Thresholds in force on its date, by heart rate and LTHR when heart rate covers the Run, else by Grade-Adjusted Pace and threshold pace; a Run with neither adds nothing. Runs only. Derived per Run and recomputed when its Activity Details or the athlete's Thresholds change; the windows are added up when read.
+_Avoid_: Training distribution, EPOC focus, load balance
+
+**Intensity Distribution**:
+The label of a Polarized Load Focus window: **Threshold-heavy** when zone 2 holds at least as much time as zone 1, else **Polarized** when zone 3 holds more than zone 2, else **Pyramidal**. A window with under an hour of zoned time has none.
+_Avoid_: Training model, intensity profile
+
 **Performance Management Chart (PMC)**:
 An athlete's daily series of Daily Load, Fitness, Fatigue, Form, ACWR, Monotony and Strain, one entry per day from their first scored day to today. Derived and rebuilt from the earliest affected day whenever an Activity's Training Load or day changes, never edited.
 _Avoid_: Fitness chart, training graph
