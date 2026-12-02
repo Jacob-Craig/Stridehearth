@@ -2159,7 +2159,8 @@
               "type" : "string"
             }
           }
-        }
+        },
+        "required" : [ "kind", "message" ]
       },
       "UserResponseDTO" : {
         "type" : "object",
@@ -2186,7 +2187,8 @@
           "timeZone" : {
             "type" : [ "string", "null" ]
           }
-        }
+        },
+        "required" : [ "administrator", "email", "username" ]
       },
       "ActivityUpdateRequestDTO" : {
         "type" : "object",
@@ -2349,7 +2351,8 @@
           "password" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "password", "username" ]
       },
       "ThresholdEntryRequestDTO" : {
         "type" : "object",
@@ -2501,7 +2504,8 @@
           "kind" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "kind" ]
       },
       "UpgradedUploadResponseDTO" : {
         "type" : "object",
@@ -2562,7 +2566,8 @@
           "kind" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "kind" ]
       },
       "AverageHeartRateChangeDTO" : {
         "type" : "object",
@@ -2707,7 +2712,8 @@
           "kind" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "kind" ]
       },
       "DistanceBackfilledDetailsDTO" : {
         "type" : "object",
@@ -2795,7 +2801,8 @@
           "kind" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "kind" ]
       },
       "ImportBatchItemErrorDTO" : {
         "type" : "object",
@@ -2900,14 +2907,15 @@
           "$ref" : "#/components/schemas/ReplacedLapsDTO"
         } ],
         "properties" : {
-          "kind" : {
-            "type" : "string"
-          },
           "count" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "kind" : {
+            "type" : "string"
           }
-        }
+        },
+        "required" : [ "count", "kind" ]
       },
       "LegacyChangeDTO" : {
         "type" : "object",
@@ -3917,6 +3925,10 @@
             "type" : [ "number", "null" ],
             "format" : "double"
           },
+          "rSquared" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
           "pointCount" : {
             "type" : "integer",
             "format" : "int32"
@@ -3926,10 +3938,6 @@
             "items" : {
               "$ref" : "#/components/schemas/CriticalSpeedPointDTO"
             }
-          },
-          "rSquared" : {
-            "type" : [ "number", "null" ],
-            "format" : "double"
           }
         },
         "required" : [ "criticalValue", "pointCount", "points", "rSquared", "reserveCapacity", "status" ]

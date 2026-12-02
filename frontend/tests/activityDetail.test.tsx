@@ -28,7 +28,12 @@ vi.mock('../src/features/telemetry/maplibreRouteMap', () =>
   import('./support/fakeTelemetryRenderers').then((m) => m.fakeRouteMapModule),
 );
 
-const runner: UserResponseDto = { id: 1, username: 'runner_bob', email: 'bob@example.com' };
+const runner: UserResponseDto = {
+  id: 1,
+  username: 'runner_bob',
+  email: 'bob@example.com',
+  administrator: false,
+};
 
 function lap(lapNumber: number, overrides: Partial<ActivityLapDto> = {}): ActivityLapDto {
   return {

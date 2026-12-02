@@ -102,7 +102,10 @@ function renderApp(path: string) {
   const router = createAppRouter(
     {
       queryClient,
-      auth: { user: { id: 1, username: 'runner_bob', email: 'bob@example.com' }, isLoading: false },
+      auth: {
+        user: { id: 1, username: 'runner_bob', email: 'bob@example.com', administrator: false },
+        isLoading: false,
+      },
     },
     history,
   );

@@ -72,6 +72,7 @@ describe('Router & Route Protection', () => {
             id: 1,
             username: 'runner_bob',
             email: 'bob@example.com',
+            administrator: false,
           },
           isLoading: false,
         },
@@ -125,6 +126,7 @@ describe('Router & Route Protection', () => {
             id: 1,
             username: 'runner_bob',
             email: 'bob@example.com',
+            administrator: false,
           },
           isLoading: false,
         },
@@ -210,7 +212,13 @@ describe('Router & Route Protection', () => {
       {
         queryClient: settingsQueryClient,
         auth: {
-          user: { id: 1, username: 'runner_bob', email: 'bob@example.com', timeZone: 'UTC' },
+          user: {
+            id: 1,
+            username: 'runner_bob',
+            email: 'bob@example.com',
+            timeZone: 'UTC',
+            administrator: false,
+          },
           isLoading: false,
         },
       },

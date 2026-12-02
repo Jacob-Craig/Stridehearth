@@ -103,6 +103,7 @@ const runner: UserResponseDto = {
   username: 'runner_bob',
   email: 'bob@example.com',
   timeZone: 'Europe/London',
+  administrator: false,
 };
 
 type Stubbed<T> = T | { status: number };
@@ -281,7 +282,13 @@ describe('Dashboard', () => {
 
     renderApp(
       '/dashboard',
-      { id: 2, username: 'other_athlete', email: 'o@example.com', timeZone: 'Europe/London' },
+      {
+        id: 2,
+        username: 'other_athlete',
+        email: 'o@example.com',
+        timeZone: 'Europe/London',
+        administrator: false,
+      },
       queryClient,
     );
 

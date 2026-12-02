@@ -41,6 +41,7 @@ describe('Auth & App Shell Components', () => {
         id: 1,
         username: 'runner',
         email: 'runner@example.com',
+        administrator: false,
       });
 
       render(<LoginForm onLoginSuccess={onLoginSuccess} />);
@@ -87,6 +88,7 @@ describe('Auth & App Shell Components', () => {
         id: 2,
         username: 'newrunner',
         email: 'newrunner@example.com',
+        administrator: false,
       });
 
       render(<RegisterForm onRegisterSuccess={onRegisterSuccess} />);
@@ -110,7 +112,12 @@ describe('Auth & App Shell Components', () => {
 
     it('leaves judging an email address to the server', async () => {
       const user = userEvent.setup();
-      vi.mocked(authApi.registerUser).mockResolvedValueOnce({ id: 3, username: 'localrunner' });
+      vi.mocked(authApi.registerUser).mockResolvedValueOnce({
+        id: 3,
+        username: 'localrunner',
+        email: 'localrunner@localhost',
+        administrator: false,
+      });
 
       render(<RegisterForm onRegisterSuccess={vi.fn()} />);
 
@@ -206,6 +213,7 @@ describe('Auth & App Shell Components', () => {
       id: 1,
       username: 'runner_alice',
       email: 'alice@example.com',
+      administrator: false,
     };
 
     it('renders all required navigation links and user badge', async () => {

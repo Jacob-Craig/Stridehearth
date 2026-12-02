@@ -17,7 +17,12 @@ import { describeItemUpgrades } from '../src/lib/activityChange';
 import { createAppRouter } from '../src/router';
 import { buildZip, bytesOfLength } from './support/zipFixtures';
 
-const runner: UserResponseDto = { id: 1, username: 'runner_bob', email: 'bob@example.com' };
+const runner: UserResponseDto = {
+  id: 1,
+  username: 'runner_bob',
+  email: 'bob@example.com',
+  administrator: false,
+};
 
 /** Runs the real worker protocol in-thread, since jsdom has no Web Worker implementation. */
 class InThreadZipInspectorWorker {

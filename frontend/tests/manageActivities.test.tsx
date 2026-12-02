@@ -11,7 +11,12 @@ import type {
 } from '../src/api/generated/types.gen';
 import { createAppRouter } from '../src/router';
 
-const runner: UserResponseDto = { id: 1, username: 'runner_bob', email: 'bob@example.com' };
+const runner: UserResponseDto = {
+  id: 1,
+  username: 'runner_bob',
+  email: 'bob@example.com',
+  administrator: false,
+};
 
 function activity(overrides: Partial<ActivitySummaryDto> = {}): ActivitySummaryDto {
   return {
