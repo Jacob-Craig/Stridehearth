@@ -27,6 +27,7 @@ import {
   parseGoalTime,
   predictedGoal,
   type SplitUnit,
+  type SuggestedGoal,
   splitsTsv,
   UNIT_LABELS,
 } from './splitPlan';
@@ -181,7 +182,7 @@ export function PlanControls({
 }: {
   request: RaceSplitPlanRequest;
   onChange: (request: RaceSplitPlanRequest) => void;
-  suggestion: { readonly seconds: number } | null;
+  suggestion: Pick<SuggestedGoal, 'seconds' | 'extrapolated'> | null;
   suggestionLabel: string | null;
 }) {
   const [goalText, setGoalText] = useState(() => formatGoalTime(request.goalSeconds));
@@ -259,7 +260,8 @@ export function PlanControls({
             >
               Use predicted time
               <span className="ml-1 font-normal tabular-nums text-slate-500 dark:text-slate-400">
-                ({formatGoalTime(suggestion.seconds)} from {suggestionLabel})
+                ({formatGoalTime(suggestion.seconds)}{' '}
+                {suggestion.extrapolated ? 'extrapolated from' : 'from'} {suggestionLabel})
               </span>
             </button>
           )}

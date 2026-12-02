@@ -256,15 +256,13 @@ describe('/activities/$activityId/split-plan', () => {
     );
   });
 
-  it('offers no predicted time when the course is far from every race distance', async () => {
+  it('extrapolates from the nearest race distance, and says so, on a course far from every one', async () => {
     stubApi({ courseM: 30000 });
     renderPlan();
 
-    await splitsTable();
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: /Use predicted time/ })).toBeNull(),
-    );
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+    // 30 km is nearest the Half: 5400 × (30000 / 21097.5)^1.06 = 7842.55 s.
+    const usePredicted = await screen.findByRole('button', { name: /Use predicted time/ });
+    expect(usePredicted).toHaveTextContent('2:10:43 extrapolated from Half Marathon');
   });
 
   it('offers no predicted time without a Race Prognosis', async () => {
