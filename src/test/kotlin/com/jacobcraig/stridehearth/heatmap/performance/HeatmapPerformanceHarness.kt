@@ -18,8 +18,8 @@ import kotlin.test.assertTrue
  * The Heatmap performance harness (#110), run by `./gradlew performanceTest` and never by `check`.
  *
  * It seeds about 10k synthetic Activities (about 20M route points) for one athlete into Testcontainers PostGIS,
- * then measures tiles through the [HeatmapTileRenderer] strategy against the targets of #103: under 300 ms at p95
- * for a cold tile at any zoom, under about 500 KB per tile, and about 5 ms or less per Activity for the heatmap
+ * then measures tiles through the [HeatmapTileRenderer] strategy against the targets of #103, as #24 revised them:
+ * under 300 ms at p95 for a cold tile up to z12 and under 600 ms from z13, under about 500 KB per tile, and about 5 ms or less per Activity for the heatmap
  * route write on import. It compares variants of the raster density renderer, prints a results table with
  * `EXPLAIN ANALYZE` evidence, and writes it, with sample tiles of each variant to check by eye, to
  * `build/reports/heatmap-performance/`.
@@ -156,7 +156,7 @@ class HeatmapPerformanceHarness {
     ): ByteArray = bench.render(renderer, tile).bytes
 
     private fun coldTiles(bench: HeatmapBench) {
-        section("Cold tiles, shipped renderer, one at a time (target p95 < 300 ms, < ~500 KB)")
+        section("Cold tiles, shipped renderer, one at a time (target p95 < 300 ms to z12, < 600 ms from z13; < ~500 KB)")
         line(
             "Each tile is rendered once here: there is no tile cache, so every render is cold for the renderer. PostgreSQL is " +
                 "not cold: its buffers and the OS cache are warm from seeding, so DB times are optimistic; the next section " +
@@ -180,7 +180,7 @@ class HeatmapPerformanceHarness {
             val databaseCpuBefore = bench.databaseCpuMicros()
             val samples = bench.measure(bench.renderer, tiles)
             val databaseCpuMillis = databaseCpuBefore?.let { before -> bench.databaseCpuMicros()?.let { (it - before) / 1e3 / tiles.size } }
-            tileRow("z$z", samples, databaseCpuMillis)
+            tileRow(z, samples, databaseCpuMillis)
             samples.forEach { sample ->
                 sample.statements.forEach { statementMillis.getOrPut(label(it.sql)) { mutableListOf() } += it.millis }
             }
@@ -203,20 +203,20 @@ class HeatmapPerformanceHarness {
     }
 
     private fun tileRow(
-        label: String,
+        z: Int,
         samples: List<TileSample>,
         databaseCpuMillis: Double?,
     ) {
         val p95 = samples.p95 { it.wallMillis }
         val maxBytes = samples.maxOf { it.pngBytes }
         line(
-            "| $label | ${samples.size} | ${percentileCells(samples.map { it.wallMillis })} | " +
+            "| z$z | ${samples.size} | ${percentileCells(samples.map { it.wallMillis })} | " +
                 "${ms(
                     samples.p95 { it.databaseMillis },
                 )} | ${ms(samples.p95 { it.cpuMillis })} | ${databaseCpuMillis?.let(::ms) ?: "n/a"} | " +
                 "${mb(samples.p95 { it.allocatedBytes.toDouble() })} | ${kb(samples.p50 { it.pngBytes.toDouble() })} | " +
                 "${kb(maxBytes.toDouble())} | ${samples.count { it.routesDrawn }} | " +
-                "${verdict(p95 < TILE_TARGET_MILLIS && maxBytes < TILE_TARGET_BYTES)} |",
+                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES)} |",
         )
     }
 
@@ -225,7 +225,7 @@ class HeatmapPerformanceHarness {
      * indexes are pushed out of shared buffers, so every page the tile reads comes from outside them.
      */
     private fun coldBufferTiles(bench: HeatmapBench) {
-        section("Busiest tiles with cold PostgreSQL buffers, shipped renderer (target p95 < 300 ms)")
+        section("Busiest tiles with cold PostgreSQL buffers, shipped renderer (target p95 < 300 ms to z12, < 600 ms from z13)")
         line(
             "Before each tile, `heatmap_route` is evicted from PostgreSQL's shared buffers by reading an unrelated table twice " +
                 "their size through an index. The OS page cache stays warm (a container can't drop it), so this is cold buffers, " +
@@ -246,7 +246,7 @@ class HeatmapPerformanceHarness {
                 "| z$z | ${samples.size} | ${percentileCells(
                     samples.map { it.wallMillis },
                 )} | ${ms(samples.p95 { it.databaseMillis })} | " +
-                    "$buffersLeft | ${verdict(p95 < TILE_TARGET_MILLIS)} |",
+                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z))} |",
             )
         }
     }
@@ -289,13 +289,12 @@ class HeatmapPerformanceHarness {
         line("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
         listOf(1, 4, 8).forEach { threads ->
             val run = bench.measureConcurrently(bench.renderer, tiles, threads)
-            val p95 = run.samples.p95 { it.wallMillis }
             line(
                 "| $threads | ${tiles.size} | ${ms(run.wallMillis / 1000)} | ${ms(tiles.size / (run.wallMillis / 1000))} | " +
                     "${percentileCells(run.samples.map { it.wallMillis })} | ${ms(run.samples.p95 { it.cpuMillis })} | " +
                     "${run.databaseCpuMillis?.let { ms(it / 1000) } ?: "n/a"} | " +
                     "${mb(run.samples.p95 { it.allocatedBytes.toDouble() })} | ${mb(run.peakHeapBytes.toDouble())} | " +
-                    "${verdict(p95 < TILE_TARGET_MILLIS)} |",
+                    "${verdict(meetsTileTargets(run.samples))} |",
             )
         }
     }
@@ -398,7 +397,18 @@ class HeatmapPerformanceHarness {
     }
 
     companion object {
+        // Cold-tile p95 targets. From z13 a tile can cover the few streets every run from home passes, so it draws
+        // thousands of routes; #24 found what is left there is drawing, and accepted the higher target (ADR-0008).
         private const val TILE_TARGET_MILLIS = 300.0
+        private const val STREET_TILE_TARGET_MILLIS = 600.0
+        private const val STREET_ZOOM = 13
+
+        private fun tileTargetMillis(z: Int) = if (z < STREET_ZOOM) TILE_TARGET_MILLIS else STREET_TILE_TARGET_MILLIS
+
+        /** Whether each zoom's tiles among [samples] meet that zoom's target at p95. */
+        private fun meetsTileTargets(samples: List<TileSample>) =
+            samples.groupBy { it.tile.z }.all { (z, tiles) -> tiles.p95 { it.wallMillis } < tileTargetMillis(z) }
+
         private const val TILE_TARGET_BYTES = 500 * 1024
         private const val WRITE_TARGET_MILLIS = 5.0
         private const val SPREAD = 40
