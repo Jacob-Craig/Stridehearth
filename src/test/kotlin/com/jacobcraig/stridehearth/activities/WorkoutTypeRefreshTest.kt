@@ -1,9 +1,11 @@
 package com.jacobcraig.stridehearth.activities
 
 import com.jacobcraig.stridehearth.TestcontainersConfiguration
+import com.jacobcraig.stridehearth.analytics.RaceDistance
 import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.athlete.AthleteThresholds
 import com.jacobcraig.stridehearth.athlete.DerivedDataRecomputeWorker
+import com.jacobcraig.stridehearth.athlete.RacePrognosisService
 import com.jacobcraig.stridehearth.athlete.ThresholdKind
 import com.jacobcraig.stridehearth.system.ActivitySport
 import com.jacobcraig.stridehearth.system.fit.FitActivityParser
@@ -20,11 +22,15 @@ import org.springframework.context.annotation.Import
 import org.springframework.data.domain.PageRequest
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.roundToInt
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * A Run's **Workout Type** is derived data (ADR-0014): classified when it is imported, reclassified when the athlete's
@@ -60,6 +66,9 @@ class WorkoutTypeRefreshTest {
 
     @Autowired
     private lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
+    private lateinit var racePrognosisService: RacePrognosisService
 
     private lateinit var runner: User
 
@@ -262,5 +271,90 @@ class WorkoutTypeRefreshTest {
         drain()
 
         assertEquals(WorkoutType.INTERVALS, typeOf(run))
+    }
+
+    /** Max and resting heart rate, so steady Runs with heart rate get a VO2max Estimate and so a Race Prognosis. */
+    private fun heartRateThresholds() {
+        athleteThresholds.record(runner.id!!, ThresholdKind.MAX_HR, LocalDate.parse("2026-01-01"), 190.0)
+        athleteThresholds.record(runner.id!!, ThresholdKind.RESTING_HR, LocalDate.parse("2026-01-01"), 50.0)
+    }
+
+    /** 40 min at 4.0 m/s and 162 bpm, 10 days before the race: a VO2max Estimate of 55.5, and so a prognosis. */
+    private fun importQualifying(externalId: String) =
+        import(
+            run(2400) { 4.0f }.copy(heartRate = Array(2401) { 162.toShort() }),
+            startedAt = "2026-03-10T08:00:00Z",
+            externalId = externalId,
+        )
+
+    private val raceStart = Instant.parse("2026-03-20T08:00:00Z")
+
+    /** The 10K time of the prognosis a Run started at [startedAt] is held against. */
+    private fun tenKReference(startedAt: Instant = raceStart): Double =
+        assertNotNull(racePrognosisService.dayBefore(runner.id!!, startedAt))
+            .predictions
+            .single { it.distance == RaceDistance.TEN_K }
+            .predictedSeconds
+
+    /**
+     * A flat 10K in [seconds] at 150 bpm. Without LTHR or a threshold pace it has no race intensity, so only its
+     * prognosis can make it a Race; its heart rate is low for its pace, so its own VO2max Estimate is high.
+     */
+    private fun tenK(seconds: Int): FitTelemetry {
+        val speed = 10_000f / seconds
+        return run(seconds) { speed }
+    }
+
+    @Test
+    fun `a 10K within 2 percent of the prognosis of the day before is a Race, whatever its own effort did to the prognosis`() {
+        heartRateThresholds()
+        importQualifying("qualifying")
+        val reference = tenKReference()
+        val seconds = (reference * 1.01).roundToInt()
+
+        val race = import(tenK(seconds), startedAt = raceStart.toString(), externalId = "race")
+
+        assertEquals(WorkoutType.RACE, typeOf(race))
+        // The race raised its own day's prognosis so far that, held against that, it would not be a Race.
+        assertEquals(reference, tenKReference(), 1e-9)
+        assertTrue(seconds > tenKReference(raceStart.plus(Duration.ofDays(1))) * 1.02)
+        drain()
+        assertEquals(WorkoutType.RACE, typeOf(race))
+    }
+
+    @Test
+    fun `a 10K slower than its prognosis allows is not a Race`() {
+        heartRateThresholds()
+        importQualifying("qualifying")
+        val seconds = (tenKReference() * 1.03).roundToInt()
+
+        assertEquals(WorkoutType.EASY, typeOf(import(tenK(seconds), startedAt = raceStart.toString(), externalId = "race")))
+    }
+
+    @Test
+    fun `a Run becomes a Race once an earlier Run gives it a prognosis, and stops being one when that Run is deleted`() {
+        heartRateThresholds()
+        // The reference the qualifying Run gives, read before the race exists.
+        val probe = importQualifying("probe")
+        val seconds = (tenKReference() * 1.01).roundToInt()
+        activityService.deleteActivity(probe.id!!, runner.id!!)
+        drain()
+        val race = import(tenK(seconds), startedAt = raceStart.toString(), externalId = "race")
+        assertNotEquals(WorkoutType.RACE, typeOf(race))
+
+        val qualifying = importQualifying("qualifying")
+        // The refresh never writes another Activity's derived data: the prognosis change leaves a request.
+        assertNotEquals(WorkoutType.RACE, typeOf(race))
+        assertTrue(pendingRequests() > 0)
+
+        drain()
+
+        assertEquals(WorkoutType.RACE, typeOf(race))
+        assertEquals(0, pendingRequests())
+
+        activityService.deleteActivity(qualifying.id!!, runner.id!!)
+        drain()
+
+        assertNotEquals(WorkoutType.RACE, typeOf(race))
     }
 }

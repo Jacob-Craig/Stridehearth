@@ -1,5 +1,6 @@
 package com.jacobcraig.stridehearth.athlete
 
+import com.jacobcraig.stridehearth.activities.WorkoutTypeRepository
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization
@@ -53,6 +54,7 @@ class AthleteRollups(
     private val criticalSpeedRollup: CriticalSpeedRollup,
     private val acclimationRollup: AcclimationRollup,
     private val fitnessRollup: FitnessRollup,
+    private val workoutTypeRepository: WorkoutTypeRepository,
 ) {
     /** Marks that [userId]'s daily rollups must be rebuilt from the day containing [startedAt] onwards. */
     fun markDailyLoad(
@@ -92,6 +94,11 @@ class AthleteRollups(
             object : TransactionSynchronization {
                 override fun beforeCommit(readOnly: Boolean) {
                     entityManager.flush()
+                    // The daily fitness rebuilt below moves the Race Prognosis that later Runs' Workout Type is held
+                    // against (#84): request their reclassification first, so the rollup locks stay the last taken.
+                    marks.forEach { (userId, marked) ->
+                        marked.dailyLoadFrom?.let { workoutTypeRepository.requestPrognosisChange(userId, it) }
+                    }
                     // Ascending athlete id: the order the per-athlete rollup locks are taken in.
                     marks.forEach { (userId, marked) -> rollUp(userId, RollupMarks(marked.dailyLoadFrom, marked.peaksChangedAt.toSet())) }
                 }
@@ -147,6 +154,9 @@ class AthleteRollups(
      * stands for the next rebuild (ADR-0016).
      */
     fun rebuildStale(userId: Long): Boolean {
+        // Every day's Race Prognosis may move (#84). Requested before the rollup lock, which stays the last taken; a
+        // rebuild that turns out not to be needed only costs one reclassification pass.
+        workoutTypeRepository.requestPrognosisChange(userId, from = null)
         stateRepository.lockRollups(userId)
         val version = stateRepository.findRollupVersion(userId, forUpdate = true)
         if (version != null && version >= ROLLUP_VERSION) return false
