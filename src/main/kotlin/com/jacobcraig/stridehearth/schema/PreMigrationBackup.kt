@@ -138,14 +138,6 @@ class PgDumpDumper(
     }
 
     internal companion object {
-        /**
-         * The `PG*` variables for [connection]. Understood from the JDBC URL: host, port, database, `user`,
-         * `password`, `ssl=true` and `sslmode` (to PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey`. Everything
-         * else (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The
-         * connection's own username and password win over the URL's. Not understood: `user:password@` in the
-         * authority (pgjdbc does not read it either), a PKCS#8 DER `sslkey` (libpq wants PEM, so give pg_dump a PEM
-         * key), and a replica listed first among several hosts (the first host is dumped as listed).
-         */
         /** Drops every ambient `PG*` variable from [environment] (a service file, options, a password file...) and sets [env]. */
         fun replacePgVariables(
             environment: MutableMap<String, String>,
@@ -172,6 +164,14 @@ class PgDumpDumper(
             return if (params["sslfactory"].orEmpty().endsWith("NonValidatingFactory")) "require" else "verify-full"
         }
 
+        /**
+         * The `PG*` variables for [connection]. Understood from the JDBC URL: host, port, database, `user`,
+         * `password`, `ssl=true` and `sslmode` (to PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey`. Everything
+         * else (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The
+         * connection's own username and password win over the URL's. Not understood: `user:password@` in the
+         * authority (pgjdbc does not read it either), a PKCS#8 DER `sslkey` (libpq wants PEM, so give pg_dump a PEM
+         * key), and a replica listed first among several hosts (the first host is dumped as listed).
+         */
         fun libpqEnvironment(connection: DatabaseConnection): Map<String, String> {
             val url = connection.jdbcUrl
             val uri =
