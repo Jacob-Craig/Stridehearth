@@ -299,6 +299,33 @@ class FitActivityParserTest {
     }
 
     @Test
+    fun `a session with no distance falls back to its own records, and is rejected when none has a distance`() {
+        val inside =
+            RecordMesg().apply {
+                timestamp = DateTime(startInstant.plusSeconds(600))
+                distance = 1500f
+            }
+        val outside =
+            RecordMesg().apply {
+                timestamp = DateTime(startInstant.plusSeconds(7200))
+                distance = 9000f
+            }
+        val activity =
+            FitActivityParser()
+                .parse(
+                    ByteArrayResource(encodeFitFile(fileId(), session(distance = null), inside, outside)),
+                ).single()
+        assertEquals(1.5, activity.distance, 1e-6)
+
+        val noDistance = RecordMesg().apply { timestamp = DateTime(startInstant.plusSeconds(600)) }
+        val ex =
+            assertFailsWith<InvalidActivityFileException> {
+                FitActivityParser().parse(ByteArrayResource(encodeFitFile(fileId(), session(distance = null), noDistance)))
+            }
+        assertEquals("FIT file contains no valid sessions", ex.message)
+    }
+
+    @Test
     fun `title generation uses local time offset from activity message`() {
         // 06:00 UTC with +10h offset (10*3600 = 36000s) -> 16:00 local time -> "Afternoon Run"
         val activity =

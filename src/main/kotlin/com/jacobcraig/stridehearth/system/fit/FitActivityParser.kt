@@ -196,10 +196,10 @@ class FitActivityParser
                     t == null || (t >= from && (to == null || t <= to))
                 }
             // Garmin's ActivityRepairTool rebuilds a truncated file's session without total_distance, so fall back to
-            // the furthest cumulative distance its records reached.
+            // the furthest cumulative distance its timestamped records reached.
             val distanceMetres =
                 session.totalDistance
-                    ?: sessionRecords.mapNotNull { it.distance }.maxOrNull()
+                    ?: sessionRecords.filter { it.timestamp != null }.mapNotNull { it.distance }.maxOrNull()
                     ?: return null
 
             val candidateLaps = correlateLaps(session, laps)
