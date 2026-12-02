@@ -25,7 +25,7 @@ export const PROFILE_PLOT_HEIGHT_PX = 160;
 /** Riegel's exponent: time grows as distance to this power. */
 const RIEGEL_EXPONENT = 1.06;
 
-/** How far, as a fraction, a course may be from a race distance for its prediction to be scaled to it. */
+/** How far, as a fraction, a course may be from a race distance before scaling its prediction is an extrapolation. */
 const MAX_DISTANCE_MISMATCH = 0.1;
 
 export const UNIT_LABELS: Record<SplitUnit, { readonly short: string; readonly meters: number }> = {
@@ -33,15 +33,24 @@ export const UNIT_LABELS: Record<SplitUnit, { readonly short: string; readonly m
   MILE: { short: 'mi', meters: 1609.344 },
 };
 
-/** A Goal Time suggested from the Race Prognosis, and the race distance it was scaled from. */
+/**
+ * A Goal Time suggested from the Race Prognosis, the race distance it was scaled from, and whether the course
+ * is more than 10% from that distance, so the time is an extrapolation.
+ */
 export interface SuggestedGoal {
   readonly distance: RaceDistance;
   readonly seconds: number;
+  readonly extrapolated: boolean;
 }
 
 /**
  * The predicted time of the race distance nearest the course, scaled to the course's length by Riegel's
- * formula `t × (courseM / raceM)^1.06`, in whole seconds; `null` when no race distance is within 10%.
+ * formula `t × (courseM / raceM)^1.06`, in whole seconds, at any course length; `null` without predictions
+ * or when the result is outside the Goal Times the API accepts.
+ *
+ * The predictions must be Course Derated for the course's climb alone (no temperature), so `courseFactor - 1`
+ * is 4 × climb / raceM. That climb is spread over the course's own length instead, so it costs the same
+ * flat-equivalent distance however far the course is from the race distance.
  */
 export function predictedGoal(
   courseM: number,
@@ -56,15 +65,17 @@ export function predictedGoal(
       nearest = prediction;
     }
   }
-  if (
-    nearest === null ||
-    Math.abs(courseM - nearest.meters) > nearest.meters * MAX_DISTANCE_MISMATCH
-  ) {
-    return null;
-  }
+  if (nearest === null) return null;
+  const { meters, predictedSeconds, courseFactor } = nearest;
+  const courseClimbFactor = 1 + ((courseFactor - 1) * meters) / courseM;
+  const seconds = Math.round(
+    (predictedSeconds / courseFactor) * courseClimbFactor * (courseM / meters) ** RIEGEL_EXPONENT,
+  );
+  if (seconds < GOAL_LIMITS.min || seconds > GOAL_LIMITS.max) return null;
   return {
     distance: nearest.distance,
-    seconds: Math.round(nearest.predictedSeconds * (courseM / nearest.meters) ** RIEGEL_EXPONENT),
+    seconds,
+    extrapolated: Math.abs(courseM - meters) > meters * MAX_DISTANCE_MISMATCH,
   };
 }
 

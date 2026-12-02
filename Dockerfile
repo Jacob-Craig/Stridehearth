@@ -44,7 +44,7 @@ ARG PGDG_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
     && curl --fail --silent --show-error --location --output /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-    && gpg --show-keys --with-colons /tmp/pgdg.asc | awk -F: '$1 == "fpr" { print $10 }' | grep -qx "${PGDG_FINGERPRINT}" \
+    && gpg --show-keys --with-colons /tmp/pgdg.asc | awk -F: -v want="${PGDG_FINGERPRINT}" '$1 == "pub" { pubs++ } $1 == "fpr" && !first { first = $10 } END { exit !(pubs == 1 && first == want) }' \
     && gpg --dearmor --output /usr/share/keyrings/postgresql.gpg /tmp/pgdg.asc \
     && rm /tmp/pgdg.asc \
     && echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" \

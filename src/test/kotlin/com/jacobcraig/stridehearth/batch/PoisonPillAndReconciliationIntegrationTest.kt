@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.core.io.ClassPathResource
 import org.springframework.data.redis.connection.stream.MapRecord
@@ -28,9 +29,10 @@ import java.time.Instant
 
 @SpringBootTest
 @Import(TestcontainersConfiguration::class)
+@AutoConfigureMockMvc
 @TestPropertySource(
     properties = [
-        "stridehearth.storage.temp-dir=build/temp-test-batches-recon",
+        "stridehearth.storage.temp-dir=build/temp-test-batches",
     ],
 )
 class PoisonPillAndReconciliationIntegrationTest {

@@ -45,7 +45,7 @@ import java.time.Instant
 @AutoConfigureMockMvc
 @TestPropertySource(
     properties = [
-        "stridehearth.storage.temp-dir=build/temp-test-dashboard-batches",
+        "stridehearth.storage.temp-dir=build/temp-test-batches",
     ],
 )
 @WithUserDetails(value = "dashboard_user", setupBefore = TestExecutionEvent.TEST_EXECUTION)

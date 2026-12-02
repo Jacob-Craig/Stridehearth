@@ -26,7 +26,25 @@ class WorkoutTypeTest {
         movingSeconds: Int = 2400,
         median: Double? = null,
         medianRuns: Int = 0,
-    ) = WorkoutTypeClassifier.classify(evidence, movingSeconds, median, medianRuns)
+        reference: RaceReference? = null,
+    ) = WorkoutTypeClassifier.classify(evidence, movingSeconds, median, medianRuns, reference)
+
+    /** A Race Prognosis of [tenKSeconds] for the 10K (and VDOT-like times for the others), and a Run at [temperatureC]. */
+    private fun reference(
+        tenKSeconds: Double = 2400.0,
+        temperatureC: Double? = null,
+    ) = RaceReference(
+        predictions =
+            listOf(
+                RacePrediction(RaceDistance.FIVE_K, 1150.0, 1.0, 1.0),
+                RacePrediction(RaceDistance.TEN_K, tenKSeconds, 1.0, 1.0),
+                RacePrediction(RaceDistance.HALF_MARATHON, 5300.0, 1.0, 1.0),
+                RacePrediction(RaceDistance.MARATHON, 11_200.0, 1.0, 1.0),
+            ),
+        ambientTemperatureC = temperatureC,
+    )
+
+    private val slow = evidence(distanceMeters = 10_000.0, raceIntensity = 0.8)
 
     @Test
     fun `a run that meets no rule is Easy`() {
@@ -105,6 +123,52 @@ class WorkoutTypeTest {
     fun `a run without a distance or an intensity is never a Race`() {
         assertEquals(WorkoutType.EASY, classify(evidence(distanceMeters = null, raceIntensity = 1.1)))
         assertEquals(WorkoutType.EASY, classify(evidence(distanceMeters = 5_000.0, raceIntensity = null)))
+    }
+
+    @Test
+    fun `a run within 2 percent of its Race Prognosis is a Race even below the least intensity`() {
+        // 2400 s predicted: 2448 s is 2% slower, 2449 s more.
+        assertEquals(WorkoutType.RACE, classify(slow, movingSeconds = 2448, reference = reference()))
+        assertEquals(WorkoutType.EASY, classify(slow, movingSeconds = 2449, reference = reference()))
+    }
+
+    @Test
+    fun `a run faster than its Race Prognosis is a Race`() {
+        assertEquals(WorkoutType.RACE, classify(slow, movingSeconds = 2200, reference = reference()))
+    }
+
+    @Test
+    fun `the prognosis is scaled to the run's own distance by Riegel's formula`() {
+        // 10.3 km: 2400 * 1.03^1.06 = 2476.4 s predicted, so at most 2525.9 s.
+        val longer = slow.copy(distanceMeters = 10_300.0)
+
+        assertEquals(WorkoutType.RACE, classify(longer, movingSeconds = 2525, reference = reference()))
+        assertEquals(WorkoutType.EASY, classify(longer, movingSeconds = 2526, reference = reference()))
+    }
+
+    @Test
+    fun `the prognosis is derated for the heat of the run`() {
+        // 30 C: 3% slower, 2472 s predicted, so at most 2521.4 s.
+        assertEquals(WorkoutType.RACE, classify(slow, movingSeconds = 2521, reference = reference(temperatureC = 30.0)))
+        assertEquals(WorkoutType.EASY, classify(slow, movingSeconds = 2521, reference = reference(temperatureC = 20.0)))
+    }
+
+    @Test
+    fun `a run at prognosis pace away from a prognosis distance is not a Race`() {
+        // 6% over the 10K, at the pace of its prognosis.
+        assertEquals(WorkoutType.EASY, classify(slow.copy(distanceMeters = 10_600.0), movingSeconds = 2400, reference = reference()))
+    }
+
+    @Test
+    fun `the prognosis rule needs no threshold intensity but does need a distance`() {
+        assertEquals(WorkoutType.RACE, classify(slow.copy(raceIntensity = null), movingSeconds = 2400, reference = reference()))
+        assertEquals(WorkoutType.EASY, classify(slow.copy(distanceMeters = null), movingSeconds = 2400, reference = reference()))
+    }
+
+    @Test
+    fun `a run without a prognosis is judged by intensity alone`() {
+        assertEquals(WorkoutType.EASY, classify(slow, movingSeconds = 2400, reference = null))
+        assertEquals(WorkoutType.EASY, classify(slow, movingSeconds = 2400, reference = RaceReference(emptyList(), null)))
     }
 
     @Test

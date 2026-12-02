@@ -3,6 +3,7 @@ package com.jacobcraig.stridehearth.analytics
 import com.jacobcraig.stridehearth.athlete.ThresholdsOn
 import io.swagger.v3.oas.annotations.media.Schema
 import kotlin.math.abs
+import kotlin.math.pow
 
 /** The **Workout Type** of a Run: what kind of session it was, by [WorkoutTypeClassifier]'s rules. */
 @Schema(enumAsRef = true)
@@ -111,11 +112,33 @@ data class WorkoutEvidence(
 }
 
 /**
+ * The **Race Prognosis** a Run is held against (#84): the [predictions] of the athlete-local day before it (so the Run
+ * cannot move its own reference), and the Run's [ambientTemperatureC], whose Heat Derating slows them.
+ */
+data class RaceReference(
+    val predictions: List<RacePrediction>,
+    val ambientTemperatureC: Double?,
+) {
+    /**
+     * The predicted time over [distanceMeters], when it is within [WorkoutTypeClassifier.RACE_DISTANCE_TOLERANCE] of a
+     * prognosis distance: that prediction scaled to it by Riegel's formula and derated for the Run's heat; else null.
+     */
+    fun predictedSeconds(distanceMeters: Double): Double? {
+        val prediction =
+            predictions.firstOrNull {
+                abs(distanceMeters - it.distance.meters) <= WorkoutTypeClassifier.RACE_DISTANCE_TOLERANCE * it.distance.meters
+            } ?: return null
+        val heat = ambientTemperatureC?.let(HeatAltitude::heatPaceFactor) ?: 1.0
+        return prediction.predictedSeconds * (distanceMeters / prediction.distance.meters).pow(WorkoutTypeClassifier.RIEGEL_EXPONENT) * heat
+    }
+}
+
+/**
  * The rule-based **Workout Type** of a Run (#48), in this order, the first rule that holds winning:
  *
  * 1. **Race**: its distance is within [RACE_DISTANCE_TOLERANCE] of a Race distance (5K, 10K, half marathon or marathon)
- *    and its [WorkoutEvidence.raceIntensity] is at least that distance's intensity in [RACE_DISTANCES]. (Closeness to a
- *    Personal Record or Race Prognosis is #84.)
+ *    and either its [WorkoutEvidence.raceIntensity] is at least that distance's intensity in [RACE_DISTANCES], or its
+ *    Moving Time is at most [PROGNOSIS_TOLERANCE] slower than its [RaceReference] (#84).
  * 2. **Intervals**: at least [MIN_WORK_INTERVALS] Detected Intervals of work at or above threshold. A fast finish or a
  *    fast first half is one work interval, so a progression run is not Intervals.
  * 3. **Long Run**: Moving Time of at least [LONG_RUN_SECONDS], or [LONG_RUN_MEDIAN_FACTOR] times the median Moving Time of
@@ -138,22 +161,30 @@ object WorkoutTypeClassifier {
     const val MOSTLY_EASY = 0.7
     const val RACE_DISTANCE_TOLERANCE = 0.05
 
+    /** How much slower than its Race Prognosis a Run may be and still be a Race. */
+    const val PROGNOSIS_TOLERANCE = 0.02
+
+    /** Riegel's exponent, which scales a predicted time to a nearby distance (as the Goal Time does). */
+    const val RIEGEL_EXPONENT = 1.06
+
     /** Race distances in metres with the least average intensity (over threshold) that makes a Run over them a Race. */
     val RACE_DISTANCES: List<Pair<Double, Double>> =
         listOf(5_000.0 to 1.00, 10_000.0 to 0.97, 21_097.5 to 0.92, 42_195.0 to 0.86)
 
     /**
      * The type of a Run with [evidence] and [movingSeconds] of Moving Time, given the [medianMovingSeconds] of the Runs
-     * the athlete did in the 28 days before it ([medianRuns] of them).
+     * the athlete did in the 28 days before it ([medianRuns] of them), and the Race Prognosis it is held against
+     * ([reference]; null when the athlete has none).
      */
     fun classify(
         evidence: WorkoutEvidence,
         movingSeconds: Int,
         medianMovingSeconds: Double? = null,
         medianRuns: Int = 0,
+        reference: RaceReference? = null,
     ): WorkoutType =
         when {
-            isRace(evidence) -> WorkoutType.RACE
+            isRace(evidence) || isAtPrognosis(evidence, movingSeconds, reference) -> WorkoutType.RACE
             evidence.thresholdWorkIntervals >= MIN_WORK_INTERVALS -> WorkoutType.INTERVALS
             isLong(evidence, movingSeconds, medianMovingSeconds, medianRuns) -> WorkoutType.LONG_RUN
             evidence.tempoSeconds >= TEMPO_SECONDS -> WorkoutType.TEMPO
@@ -164,6 +195,16 @@ object WorkoutTypeClassifier {
         val distance = evidence.distanceMeters ?: return false
         val intensity = evidence.raceIntensity ?: return false
         return RACE_DISTANCES.any { (race, least) -> abs(distance - race) <= RACE_DISTANCE_TOLERANCE * race && intensity >= least }
+    }
+
+    private fun isAtPrognosis(
+        evidence: WorkoutEvidence,
+        movingSeconds: Int,
+        reference: RaceReference?,
+    ): Boolean {
+        val distance = evidence.distanceMeters ?: return false
+        val predicted = reference?.predictedSeconds(distance) ?: return false
+        return movingSeconds <= predicted * (1 + PROGNOSIS_TOLERANCE)
     }
 
     private fun isLong(

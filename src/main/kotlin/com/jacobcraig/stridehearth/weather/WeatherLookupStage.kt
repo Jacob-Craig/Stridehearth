@@ -33,6 +33,7 @@ class WeatherLookupStage(
     private val clock: Clock,
     @param:Value("\${stridehearth.weather.archive-lag:P6D}") private val archiveLag: Duration,
     @param:Value("\${stridehearth.weather.lookups-per-run:100}") private val lookupsPerRun: Int,
+    @param:Value("\${stridehearth.weather.run-budget:PT2M}") private val runBudget: Duration,
 ) {
     private val logger = LoggerFactory.getLogger(WeatherLookupStage::class.java)
 
@@ -53,7 +54,11 @@ class WeatherLookupStage(
     fun runOnce(): Int {
         val candidates = repository.findLookupCandidates(clock.instant().minus(archiveLag), DERIVED_DATA_VERSION, lookupsPerRun)
         var cached = 0
+        val deadline = System.nanoTime() + runBudget.toNanos()
         for (candidate in candidates) {
+            // Up to lookupsPerRun sequential lookups at the client's timeout each would hold the scheduler thread for
+            // minutes; the rest wait for the next run.
+            if (System.nanoTime() - deadline >= 0) break
             val observation =
                 try {
                     client.lookup(candidate.latitude, candidate.longitude, candidate.startedAt)

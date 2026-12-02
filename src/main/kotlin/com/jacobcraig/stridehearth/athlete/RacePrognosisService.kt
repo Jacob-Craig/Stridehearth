@@ -5,6 +5,7 @@ import com.jacobcraig.stridehearth.analytics.RaceConditions
 import com.jacobcraig.stridehearth.analytics.RacePrediction
 import com.jacobcraig.stridehearth.analytics.RacePrognosis
 import org.springframework.stereotype.Service
+import java.time.Instant
 import java.time.LocalDate
 
 /** The **Race Prognosis** on one of an athlete's days, and the Effective VO2max and Marathon Shape it comes from. */
@@ -29,6 +30,7 @@ data class AthleteRacePrognosis(
 @Service
 class RacePrognosisService(
     private val fitnessService: AthleteFitnessService,
+    private val fitnessRollup: FitnessRollup,
 ) {
     /**
      * [userId]'s prognosis on each day from [from] to [to] (bounded as [AthleteFitnessService.series]) that has an
@@ -46,6 +48,19 @@ class RacePrognosisService(
             current = series.current?.let { prognosisOn(it, conditions) },
             days = series.days.mapNotNull { prognosisOn(it, RaceConditions.NONE) },
         )
+    }
+
+    /**
+     * The prognosis a Run of [userId] started at [startedAt] is held against for its **Workout Type** (#84): the one on
+     * the athlete-local day before it, never derated, so the Run's own effort cannot move it. Null when that day has
+     * none. Inside the caller's transaction it sees the caller's own uncommitted writes.
+     */
+    fun dayBefore(
+        userId: Long,
+        startedAt: Instant,
+    ): RacePrognosisDay? {
+        val day = startedAt.atZone(fitnessRollup.zoneOf(userId)).toLocalDate().minusDays(1)
+        return fitnessService.series(userId, day, day, today = day).current?.let { prognosisOn(it, RaceConditions.NONE) }
     }
 
     /** The prognosis on [day], or null when it has no Effective VO2max (and so no Marathon Shape). */

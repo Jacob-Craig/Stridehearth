@@ -62,6 +62,7 @@ class WeatherLookupStageTest {
         requests.clear()
         status.set(200)
         rejectNext.set(0)
+        garbage.set(false)
         userRepository.save(User(email = "weather_lookup_runner@example.com", passwordHash = "x", username = "weather_lookup_runner"))
     }
 
@@ -128,6 +129,19 @@ class WeatherLookupStageTest {
     }
 
     @Test
+    fun `a 200 answer that is not JSON is a permanent failure, cached with no values and not retried`() {
+        garbage.set(true)
+        val activityId = upload()
+
+        assertEquals(1, stage.runOnce())
+        assertEquals(1, count("activity_weather", activityId))
+        assertEquals(null, mockCondition(activityId))
+
+        assertEquals(0, stage.runOnce())
+        assertEquals(1, requests.size, "the Activity is not looked up again")
+    }
+
+    @Test
     fun `an Activity with a device temperature is not looked up`() {
         upload(temperatureC = 31)
 
@@ -183,23 +197,30 @@ class WeatherLookupStageTest {
         private val requests = CopyOnWriteArrayList<String>()
         private val status = AtomicInteger(200)
         private val rejectNext = AtomicInteger(0)
+        private val garbage =
+            java.util.concurrent.atomic
+                .AtomicBoolean(false)
 
         private val server: HttpServer =
             HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
                 createContext("/v1/archive") { exchange ->
                     requests.add(exchange.requestURI.rawQuery)
                     val code = if (rejectNext.getAndUpdate { maxOf(0, it - 1) } > 0) 400 else status.get()
-                    val body =
-                        if (code == 200) {
-                            val date = Regex("start_date=([0-9-]+)").find(exchange.requestURI.rawQuery)!!.groupValues[1]
-                            val hours = (0..23).map { "\"${date}T%02d:00\"".format(it) }
-                            val series = { value: String -> (0..23).joinToString(",", "[", "]") { value } }
-                            """{"hourly":{"time":${hours.joinToString(",", "[", "]")},
+                    val body: ByteArray =
+                        (
+                            if (code == 200 && garbage.get()) {
+                                "<html>not json</html>"
+                            } else if (code == 200) {
+                                val date = Regex("start_date=([0-9-]+)").find(exchange.requestURI.rawQuery)!!.groupValues[1]
+                                val hours = (0..23).map { "\"${date}T%02d:00\"".format(it) }
+                                val series = { value: String -> (0..23).joinToString(",", "[", "]") { value } }
+                                """{"hourly":{"time":${hours.joinToString(",", "[", "]")},
                               "temperature_2m":${series("15.0")},"dew_point_2m":${series("9.5")},
                               "relative_humidity_2m":${series("70")},"wind_speed_10m":${series("3.2")}}}"""
-                        } else {
-                            "{}"
-                        }.toByteArray()
+                            } else {
+                                "{}"
+                            }
+                        ).toByteArray()
                     exchange.responseHeaders.add("Content-Type", "application/json")
                     exchange.sendResponseHeaders(code, body.size.toLong())
                     exchange.responseBody.use { it.write(body) }

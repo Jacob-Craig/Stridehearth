@@ -42,7 +42,7 @@ import java.time.temporal.ChronoUnit
 @AutoConfigureMockMvc
 @TestPropertySource(
     properties = [
-        "stridehearth.storage.temp-dir=build/temp-test-recovery-batches",
+        "stridehearth.storage.temp-dir=build/temp-test-batches",
     ],
 )
 @WithUserDetails(value = "recovery_user", setupBefore = TestExecutionEvent.TEST_EXECUTION)
