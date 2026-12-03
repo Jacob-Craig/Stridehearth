@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserResponseDto } from '../src/api/generated/types.gen';
 import { GuidePage } from '../src/features/analytics/GuidePage';
 import type { Explainer, TermDefinition } from '../src/features/explainers/explainer';
+import { TERM_IDS } from '../src/features/explainers/terms';
 import { createAppRouter } from '../src/router';
 
 vi.mock('../src/features/pmc/pmcChart', () =>
@@ -100,6 +101,7 @@ describe('Analytics routes', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    sessionStorage.clear();
   });
 
   it('redirects /analytics to Training Load', async () => {
@@ -205,12 +207,36 @@ describe('Analytics routes', () => {
     );
   });
 
-  it('renders the Guide with an empty registry', async () => {
+  it('renders the Guide from the real explainer and term registries', async () => {
     stubApi();
     renderApp('/analytics/guide');
 
-    expect(await screen.findByText('No chart is explained here yet.')).toBeInTheDocument();
-    expect(screen.getByText('No term is defined here yet.')).toBeInTheDocument();
+    const loadFocus = await screen.findByRole('article', { name: 'Polarized Load Focus' });
+    expect(loadFocus).toHaveAttribute('id', 'load-focus');
+    const terms = screen.getByRole('region', { name: 'Terms A–Z' });
+    const labels = within(terms)
+      .getAllByRole('term')
+      .map((term) => term.textContent);
+    expect(labels).toContain('CTL (Chronic Training Load)');
+    expect(labels).toContain('D′ (D prime)');
+    expect(labels).toHaveLength(TERM_IDS.length);
+    expect(screen.queryByText('No chart is explained here yet.')).not.toBeInTheDocument();
+  });
+
+  it('links from a chart to its entry on the Guide', async () => {
+    stubApi();
+    renderApp('/analytics/training-load');
+
+    const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'How to read this' }));
+    const link = within(panel).getByRole('link', { name: 'See all metrics in the Guide →' });
+    expect(link).toHaveAttribute('href', '/analytics/guide#load-focus');
+
+    await userEvent.click(link);
+    expect(await screen.findByRole('article', { name: 'Polarized Load Focus' })).toHaveAttribute(
+      'id',
+      'load-focus',
+    );
   });
 });
 

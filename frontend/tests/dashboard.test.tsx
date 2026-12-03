@@ -376,6 +376,9 @@ describe('Dashboard', () => {
       expect(tile).toHaveTextContent(
         `Fitness (CTL) ${(weekAgo.ctl + 1.26).toFixed(1)} · ↑up 1.3 in 7 days`,
       );
+      expect(
+        within(tile).getByRole('button', { name: 'Fitness (CTL)' }),
+      ).toHaveAccessibleDescription(/CTL, Chronic Training Load: Your Fitness/);
     });
 
     it('says Form needs runs and Thresholds, and links to both', async () => {
@@ -458,15 +461,24 @@ describe('Dashboard', () => {
       expect(within(tile).getByText('Half Marathon')).toBeInTheDocument();
     });
 
-    it('says why there is no prognosis, and links to the fix', async () => {
+    it('says a prognosis needs runs with heart rate and heart rate settings, and links to both', async () => {
       stubDashboardApi([dashboardWith({})]);
       renderApp('/dashboard', runner);
 
       const tile = await findTile('Race Prognosis');
-      expect(await within(tile).findByText(/no prognosis yet/i)).toBeInTheDocument();
       expect(
-        within(tile).getByRole('link', { name: 'Set your max and resting heart rate' }),
-      ).toHaveAttribute('href', '/settings');
+        await within(tile).findByText(
+          /no prognosis yet: it needs steady runs with heart rate and your max and resting heart rate/i,
+        ),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import a run' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+      expect(within(tile).getByRole('link', { name: 'Set heart rates' })).toHaveAttribute(
+        'href',
+        '/settings',
+      );
     });
 
     it('says when the last prognosis was, after a break', async () => {
@@ -498,9 +510,10 @@ describe('Dashboard', () => {
 
       const tile = await findTile('Critical Speed');
       expect(await within(tile).findByText(/04:10 \/km/)).toBeInTheDocument();
-      expect(
-        within(tile).getByText('D′ (distance above Critical Speed) 240 m'),
-      ).toBeInTheDocument();
+      expect(tile).toHaveTextContent('D′ (distance above Critical Speed) 240 m');
+      expect(within(tile).getByRole('button', { name: 'D′' })).toHaveAccessibleDescription(
+        /D′, D prime: The distance, in metres/,
+      );
     });
 
     it('says a Critical Speed model needs three hard efforts, and links to the fix', async () => {
@@ -528,7 +541,7 @@ describe('Dashboard', () => {
       const tile = await findTile('Critical Speed');
       expect(await within(tile).findByText(/don't fit one/)).toBeInTheDocument();
       expect(
-        within(tile).getByRole('link', { name: 'Import a hard 3–10 min effort' }),
+        within(tile).getByRole('link', { name: 'Import an all-out 3–10 min effort' }),
       ).toHaveAttribute('href', '/activities/import');
     });
 
@@ -759,7 +772,7 @@ describe('Analytics charts moved from the Dashboard', () => {
   it('explains the Load Focus panel, with the explanation closed until asked for', async () => {
     const user = userEvent.setup();
     stubDashboardApi([dashboardWith({})]);
-    renderApp('/dashboard', runner);
+    renderApp('/analytics/training-load', runner);
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     expect(

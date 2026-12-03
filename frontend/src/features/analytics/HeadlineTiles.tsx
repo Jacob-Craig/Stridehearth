@@ -8,6 +8,7 @@ import type {
   RacePrognosisResponseDto,
 } from '../../api/generated/types.gen';
 import { formatDate } from '../../lib/format';
+import { Term } from '../explainers/Term';
 import { DISTRIBUTION_LABELS, formatZonedTime } from '../load-focus/loadFocus';
 import type { QueryState } from '../pace-duration/PaceDurationCurve';
 import { formatPdcValue } from '../pace-duration/paceDurationSeries';
@@ -41,7 +42,7 @@ const FORM_ZONE_MEANINGS: Record<FormZoneId, string> = {
 
 /** What each Intensity Distribution label means, in a few plain words under the figure. */
 const DISTRIBUTION_MEANINGS: Record<IntensityDistribution, string> = {
-  POLARIZED: 'Mostly easy, some hard, little in between.',
+  POLARIZED: 'Easy and hard, little in between.',
   PYRAMIDAL: 'Mostly easy, less threshold, least hard.',
   THRESHOLD_HEAVY: 'At least as much threshold running as easy.',
 };
@@ -98,7 +99,7 @@ function FormTile({ pmc }: { pmc: QueryState<PmcResponseDto> }) {
             </Figure>
             <Meaning>{FORM_ZONE_MEANINGS[headline.zone.id]}</Meaning>
             <p className="text-xs tabular-nums text-slate-600 dark:text-slate-300">
-              Fitness (CTL) {headline.fitness.toFixed(1)}
+              <Term id="ctl">Fitness (CTL)</Term> {headline.fitness.toFixed(1)}
               {headline.fitnessChange !== null && (
                 <Trend change={headline.fitnessChange} days={FITNESS_TREND_DAYS} />
               )}
@@ -188,8 +189,11 @@ function PrognosisTile({ prognosis }: { prognosis: QueryState<RacePrognosisRespo
           case 'none':
             return (
               <Missing
-                reason="No prognosis yet: it needs steady runs with heart rate."
-                fixes={[{ to: '/settings', label: 'Set your max and resting heart rate' }]}
+                reason="No prognosis yet: it needs steady runs with heart rate and your max and resting heart rate."
+                fixes={[
+                  { to: '/activities/import', label: 'Import a run' },
+                  { to: '/settings', label: 'Set heart rates' },
+                ]}
               />
             );
           case 'stale':
@@ -249,8 +253,8 @@ function CriticalSpeedTile({
           case 'poor-fit':
             return (
               <Missing
-                reason="No model yet: your 2–20 min efforts don't fit one, often because some weren't all-out."
-                fixes={[{ to: '/activities/import', label: 'Import a hard 3–10 min effort' }]}
+                reason="No model yet: your 2–20 min efforts don't fit one."
+                fixes={[{ to: '/activities/import', label: 'Import an all-out 3–10 min effort' }]}
               />
             );
           case 'model':
@@ -258,7 +262,8 @@ function CriticalSpeedTile({
               <>
                 <Figure>{formatPdcValue('pace', headline.speed)}</Figure>
                 <p className="text-xs tabular-nums text-slate-600 dark:text-slate-300">
-                  D′ (distance above Critical Speed) {Math.round(headline.dPrime)} m
+                  <Term id="d-prime">D′</Term> (distance above Critical Speed){' '}
+                  {Math.round(headline.dPrime)} m
                 </p>
               </>
             );
