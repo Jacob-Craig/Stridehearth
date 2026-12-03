@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import type { Explainer } from './explainer';
@@ -103,13 +104,13 @@ export function ChartExplainer({
               ))}
             </div>
             {guideLink && (
-              // A plain link until the Analytics routes exist; it can become a router Link then.
-              <a
-                href={`/analytics/guide#${explainer.id}`}
+              <Link
+                to="/analytics/guide"
+                hash={explainer.id}
                 className="mt-3 inline-block font-semibold text-blue-600 dark:text-blue-400 hover:underline"
               >
                 See all metrics in the Guide →
-              </a>
+              </Link>
             )}
           </div>
         )}

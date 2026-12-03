@@ -16,6 +16,7 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { to: '/dashboard', label: 'Dashboard' },
+  { to: '/analytics', label: 'Analytics' },
   { to: '/activities', label: 'Activities' },
   { to: '/heatmap', label: 'Heatmap' },
   { to: '/activities/manage', label: 'Manage' },
@@ -29,14 +30,18 @@ const NAV_ITEMS: readonly NavItem[] = [
 /** The `xl` breakpoint, from which the full nav shows and the Menu is hidden. */
 const FULL_NAV_QUERY = '(min-width: 1280px)';
 
-const LINK_CLASS =
-  'whitespace-nowrap px-3 py-2 rounded-md text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+const LINK_BASE_CLASS =
+  'whitespace-nowrap py-2 rounded-md text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+/** The full nav's links are padded less than the Menu's, leaving the username room beside ten links. */
+const NAV_LINK_CLASS = `${LINK_BASE_CLASS} px-2`;
+const LINK_CLASS = `${LINK_BASE_CLASS} px-3`;
 const LOGOUT_CLASS =
   'whitespace-nowrap px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition';
 
 /**
- * The authenticated page frame. The full nav needs about 1,250 px, so it shows from the `xl` breakpoint;
- * narrower windows get a Menu disclosure with the same links, and on phones the username and Log out move
+ * The authenticated page frame. The full nav (the Administrator's ten links and a ten-character username) needs
+ * about 1,250 px, so it shows from the `xl` breakpoint; re-measure it at exactly 1280 px whenever a link is added.
+ * Narrower windows get a Menu disclosure with the same links, and on phones the username and Log out move
  * into it too, so no width scrolls sideways and every page stays reachable. Labels never wrap; a long
  * username truncates instead. The Menu closes on any page change (a menu link, the logo or Back), on Escape
  * (focus returns to the Menu button) and when the window widens to the full nav.
@@ -93,7 +98,7 @@ export function AppShell({ user, onLogout, children }: AppShellProps) {
 
             <nav aria-label="Main" className="hidden xl:flex items-center gap-1">
               {items.map((item) => (
-                <Link key={item.to} to={item.to} className={LINK_CLASS}>
+                <Link key={item.to} to={item.to} className={NAV_LINK_CLASS}>
                   {item.label}
                 </Link>
               ))}

@@ -1,19 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import type {
-  CriticalSpeedResponseDto,
-  LoadFocusResponseDto,
-  PeakEffortsResponseDto,
-  PersonalRecordDto,
-  PersonalRecordSlotDto,
-} from '../api/generated/types.gen';
-import { LoadFocusPanel } from '../features/load-focus/LoadFocusPanel';
-import { PaceDurationCurve, type QueryState } from '../features/pace-duration/PaceDurationCurve';
-import { PmcPanel, type PmcQueryState } from '../features/pmc/PmcPanel';
-import {
-  PersonalRecordProgression,
-  type ProgressionState,
-} from '../features/pr-progression/PersonalRecordProgression';
-import { RacePrognosisCard } from '../features/race-prognosis/RacePrognosisCard';
+import type { PersonalRecordDto, PersonalRecordSlotDto } from '../api/generated/types.gen';
+import { type HeadlineQueries, HeadlineTiles } from '../features/analytics/HeadlineTiles';
 import {
   averageSpeedKmh,
   formatDate,
@@ -23,32 +10,23 @@ import {
 } from '../lib/format';
 
 interface DashboardProps {
-  /** The athlete whose Race Prognosis card queries its own race-day conditions. */
-  userId: number | undefined;
   personalRecordSlots: readonly PersonalRecordSlotDto[];
-  pmc: PmcQueryState;
-  loadFocus: QueryState<LoadFocusResponseDto>;
-  progression: ProgressionState;
-  peakEfforts: QueryState<PeakEffortsResponseDto>;
-  criticalSpeed: QueryState<CriticalSpeedResponseDto>;
+  /** What each headline tile reads; each loads and fails on its own. */
+  headlines: HeadlineQueries;
 }
 
-export function Dashboard({
-  userId,
-  personalRecordSlots,
-  pmc,
-  loadFocus,
-  progression,
-  peakEfforts,
-  criticalSpeed,
-}: DashboardProps) {
+/**
+ * The athlete's landing view: a headline tile for each Analytics chart, then their Personal Records. The full
+ * charts live in Analytics (ADR-0018), so this page stays short however many charts there are.
+ */
+export function Dashboard({ personalRecordSlots, headlines }: DashboardProps) {
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="mt-1 text-slate-600 dark:text-slate-400">
-            Your all-time Personal Records and training overview.
+            Today&rsquo;s headlines and your all-time Personal Records.
           </p>
         </div>
         <nav className="flex gap-2 text-sm font-medium" aria-label="Dashboard actions">
@@ -73,6 +51,25 @@ export function Dashboard({
         </nav>
       </header>
 
+      <section aria-labelledby="headlines-heading">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="headlines-heading" className="text-lg font-bold">
+            Today at a glance
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            The full charts, and how to read them, are in{' '}
+            <Link
+              to="/analytics"
+              className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Analytics
+            </Link>
+            .
+          </p>
+        </div>
+        <HeadlineTiles queries={headlines} />
+      </section>
+
       <section aria-labelledby="running-pr-heading">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="running-pr-heading" className="text-lg font-bold">
@@ -87,16 +84,18 @@ export function Dashboard({
             <PersonalRecordCard key={slot.benchmarkDistance} slot={slot} />
           ))}
         </div>
-        <PersonalRecordProgression progression={progression} />
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
+          See how each record improved over time in{' '}
+          <Link
+            to="/analytics/performance"
+            hash="pr-progression-heading"
+            className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            Personal Record Progression
+          </Link>
+          .
+        </p>
       </section>
-
-      <PmcPanel pmc={pmc} />
-
-      <LoadFocusPanel loadFocus={loadFocus} />
-
-      <PaceDurationCurve peakEfforts={peakEfforts} criticalSpeed={criticalSpeed} />
-
-      <RacePrognosisCard userId={userId} />
 
       <section aria-label="Training summaries">
         <div className="grid gap-4 md:grid-cols-2">
