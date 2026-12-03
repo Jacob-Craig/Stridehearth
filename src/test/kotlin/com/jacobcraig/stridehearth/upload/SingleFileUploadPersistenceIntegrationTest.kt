@@ -8,13 +8,13 @@ import com.jacobcraig.stridehearth.activities.ActivitySource
 import com.jacobcraig.stridehearth.system.fit.FitActivityParser
 import com.jacobcraig.stridehearth.users.User
 import com.jacobcraig.stridehearth.users.UserRepository
-import jakarta.servlet.ServletException
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
@@ -38,7 +38,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multi
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import kotlin.test.assertIs
 
 /** How single upload behaves around the database: the transaction boundary and integrity violations. */
 @SpringBootTest
@@ -116,10 +115,11 @@ class SingleFileUploadPersistenceIntegrationTest {
             .whenever(activityRepository)
             .save(any<Activity>())
 
-        // MockMvc surfaces an unhandled exception directly; the servlet container turns it into a 500.
-        val failure = assertThrows<ServletException> { uploadSample() }
+        uploadSample()
+            .andExpect(status().isInternalServerError)
+            .andExpect(jsonPath("$.kind").value("INTERNAL_ERROR"))
+            .andExpect(jsonPath("$.message").value(not(containsString("activity_distance_check"))))
 
-        assertIs<DataIntegrityViolationException>(failure.cause)
         assertEquals(0, activityRepository.findByUserId(runner.id!!).size)
     }
 
