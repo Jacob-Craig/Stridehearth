@@ -510,7 +510,7 @@ describe('/activities/$activityId summary', () => {
       expect(tile.previousElementSibling).toHaveTextContent('Aerobic Decoupling');
       expect(tile).toHaveTextContent('52.1');
       expect(within(tile).getByRole('button', { name: '52.1' })).toHaveAccessibleDescription(
-        /Before the Correction Factor: 50\.3 ml\/kg\/min\.$/,
+        /Before adjusting to match your race results: 50\.3 ml\/kg\/min\.$/,
       );
     });
 

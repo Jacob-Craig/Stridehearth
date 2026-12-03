@@ -25,7 +25,10 @@ export function Vo2maxValue({
   } = runMetrics;
   if (corrected != null && raw != null) {
     return (
-      <Term id="vo2max" detail={`Before the Correction Factor: ${formatVo2max(raw)} ml/kg/min.`}>
+      <Term
+        id="vo2max"
+        detail={`Before adjusting to match your race results: ${formatVo2max(raw)} ml/kg/min.`}
+      >
         {formatVo2max(corrected)}
       </Term>
     );
