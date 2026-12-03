@@ -30,6 +30,7 @@ export const TERM_IDS = [
   'effective-vo2max',
   'correction-factor',
   'marathon-shape',
+  'course-derating',
   'seiler-zone',
   'intensity-distribution',
   'stamina',
@@ -220,6 +221,13 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Marathon Shape',
     definition:
       'How ready your weekly volume and long runs are for a marathon, from 0 to 100%. Below 100% slows longer race predictions.',
+  },
+  // Course Derating: Heat Derating of the race-day temperature times 1 + 4 x climb / distance.
+  'course-derating': {
+    id: 'course-derating',
+    label: 'Course Derating',
+    definition:
+      'How much slower heat above 20 °C and a hilly course make your race-day times. A metre of climb costs about 4 flat metres.',
   },
   // Zone: Seiler's three, grouping Friel's five (1–2, 3–4, 5).
   'seiler-zone': {

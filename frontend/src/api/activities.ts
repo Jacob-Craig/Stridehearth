@@ -105,6 +105,22 @@ export const activitiesPageQueryOptions = (
     queryFn: () => listActivities(page, ACTIVITY_PAGE_SIZE, workoutType),
   });
 
+/** The athlete's most recent Run, or `null` before their first. */
+export async function getLatestRun(): Promise<ActivitySummaryDto | null> {
+  const query = new URLSearchParams({ sport: 'RUN', page: '0', size: '1' });
+  const page: PagedResponseDtoActivitySummaryDto = await validatedFetch(
+    zListActivitiesResponse,
+    `/api/activities?${query}`,
+  );
+  return page.items[0] ?? null;
+}
+
+export const latestRunQueryOptions = (userId: number | undefined) =>
+  queryOptions({
+    queryKey: [...activitiesKey(userId), 'latest-run'] as const,
+    queryFn: getLatestRun,
+  });
+
 /**
  * An **Activity** and its **Activity Details** only change when the athlete edits, deletes or re-imports
  * it, so preloaded copies stay fresh long enough to open instantly. Every change made through this

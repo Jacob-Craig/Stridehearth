@@ -1,4 +1,5 @@
 import { loadFocusExplainer } from '../load-focus/loadFocusExplainer';
+import { racePrognosisExplainer } from '../race-prognosis/racePrognosisExplainer';
 import type { Explainer } from './explainer';
 
 /**
@@ -6,4 +7,4 @@ import type { Explainer } from './explainer';
  * `Explainer` in its own folder (such as `features/pmc/pmcExplainer.tsx`); add one import and one line
  * here for each new one, so parallel features never edit the same copy.
  */
-export const EXPLAINERS: readonly Explainer[] = [loadFocusExplainer];
+export const EXPLAINERS: readonly Explainer[] = [loadFocusExplainer, racePrognosisExplainer];

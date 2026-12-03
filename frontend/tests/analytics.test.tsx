@@ -55,6 +55,16 @@ const BODIES: Record<string, object> = {
   },
   '/api/athlete/personal-record-progression': { progressions: [] },
   '/api/athlete/race-prognosis': { current: null, days: [] },
+  // Without a prognosis, the Race Prognosis card links to the latest Run.
+  '/api/activities?sport=RUN&page=0&size=1': {
+    items: [],
+    page: 0,
+    size: 1,
+    totalElements: 0,
+    totalPages: 0,
+    hasNext: false,
+    hasPrevious: false,
+  },
 };
 
 function stubApi(failing: readonly string[] = []) {
@@ -164,7 +174,11 @@ describe('Analytics routes', () => {
       ],
       ['Pace-Duration Curve', 'Personal Record Progression'],
     ],
-    ['/analytics/racing', ['/api/athlete/race-prognosis'], ['Race Prognosis', 'Plan a race']],
+    [
+      '/analytics/racing',
+      ['/api/activities?sport=RUN&page=0&size=1', '/api/athlete/race-prognosis'],
+      ['Race Prognosis', 'Plan a race'],
+    ],
     ['/analytics/guide', [], ['Charts', 'Terms A–Z']],
   ])('%s loads only its own queries and shows its charts', async (path, urls, regions) => {
     const fetchMock = stubApi();

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   DashboardResponseDto,
+  PagedResponseDtoActivitySummaryDto,
   RacePredictionDto,
   RacePrognosisResponseDto,
   UserResponseDto,
@@ -101,16 +102,47 @@ const NO_PROGNOSIS: RacePrognosisResponseDto = { current: null, days: [] };
 
 const EMPTY_DASHBOARD: DashboardResponseDto = { personalRecordSlots: [] };
 
+const LATEST_RUN_URL = '/api/activities?sport=RUN&page=0&size=1';
+
+/** The athlete's latest Run, as the Activities list serves it. */
+const LATEST_RUN: PagedResponseDtoActivitySummaryDto = {
+  items: [
+    {
+      id: 42,
+      title: 'Hilly Run',
+      sport: 'RUN',
+      startedAt: '2026-11-20T08:00:00Z',
+      distance: 8,
+      timeTakenSeconds: 2700,
+      averagePaceKmh: 10.7,
+      averageHeartRate: 150,
+      calories: 500,
+      source: 'FIT_UPLOAD',
+      hasProtectedMetrics: true,
+      workoutType: 'EASY',
+    },
+  ],
+  page: 0,
+  size: 1,
+  totalElements: 1,
+  totalPages: 1,
+  hasNext: false,
+  hasPrevious: false,
+};
+
 const BASE_URL = '/api/athlete/race-prognosis';
 
 /** Serves every Dashboard request; `prognosis` maps a Race Prognosis URL to its body or an HTTP status. */
-function stubApi(prognosis: Record<string, RacePrognosisResponseDto | number>) {
+function stubApi(
+  prognosis: Record<string, PagedResponseDtoActivitySummaryDto | RacePrognosisResponseDto | number>,
+) {
   const bodies: Record<string, object | number> = {
     '/api/dashboard': EMPTY_DASHBOARD,
     '/api/athlete/personal-record-progression': { progressions: [] },
     '/api/athlete/pmc': { timeZone: 'Europe/London', firstDay: null, days: [] },
     '/api/athlete/peak-efforts': { windowDays: 90, pace: [], power: [] },
     '/api/athlete/critical-speed': 404,
+    [LATEST_RUN_URL]: LATEST_RUN,
     ...prognosis,
   };
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
@@ -230,31 +262,66 @@ describe('Race Prognosis card', () => {
     expect(readout).toHaveTextContent('Marathon 3:26:57');
   });
 
-  it('asks for heart-rate runs and Thresholds, with a link to Settings, when there is no prognosis', async () => {
+  it('names the prerequisites, with links to fix them, when there is no prognosis', async () => {
     stubApi({ [BASE_URL]: NO_PROGNOSIS });
     renderDashboard();
 
     const section = await card();
-    expect(
-      await within(section).findByText(
-        /Record steady runs with heart rate and set your max and resting heart rate in/,
+    await waitFor(() =>
+      expect(section).toHaveTextContent(
+        'No prognosis yet: it needs your Max HR and Resting HR, then one qualifying run.',
       ),
-    ).toBeInTheDocument();
-    expect(within(section).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    );
+    const steps = within(section).getByRole('list', { name: 'How to get a prognosis' });
+    expect(within(steps).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/settings',
+    );
+    expect(within(steps).getByRole('link', { name: 'Import' })).toHaveAttribute(
+      'href',
+      '/activities/import',
+    );
+    expect(steps).toHaveTextContent(/at least 20 minutes at a steady pace/);
+    expect(await within(section).findByRole('link', { name: 'your latest run' })).toHaveAttribute(
+      'href',
+      '/activities/42',
     );
     expect(within(section).queryByRole('list', { name: 'Predicted finish times' })).toBeNull();
     expect(prognosisCharts.all).toHaveLength(0);
   });
 
-  it('keeps the trend, with a note, after a break with no recent qualifying runs', async () => {
+  it('leaves out the latest-run link before the first Run', async () => {
+    stubApi({
+      [BASE_URL]: NO_PROGNOSIS,
+      [LATEST_RUN_URL]: { ...LATEST_RUN, items: [], totalElements: 0 },
+    });
+    renderDashboard();
+
+    const section = await card();
+    await within(section).findByRole('list', { name: 'How to get a prognosis' });
+    await waitFor(() =>
+      expect(within(section).queryByText(/why it did not count/)).not.toBeInTheDocument(),
+    );
+    expect(within(section).queryByRole('link', { name: 'your latest run' })).toBeNull();
+  });
+
+  it('keeps the trend, and explains a qualifying run, after a break with none', async () => {
     stubApi({ [BASE_URL]: { current: null, days: PROGNOSIS.days } });
     renderDashboard();
 
     const section = await card();
-    expect(await within(section).findByText(/No recent qualifying runs/)).toBeInTheDocument();
-    expect(within(section).queryByText(/Record steady runs with heart rate/)).toBeNull();
+    await waitFor(() =>
+      expect(section).toHaveTextContent(
+        'No prognosis since 24 Nov 2026: none of your runs in the last 30 days had a VO2max Estimate.',
+      ),
+    );
+    expect(
+      within(section).getByText(/A run counts when it lasts at least 20 minutes/),
+    ).toBeInTheDocument();
+    expect(await within(section).findByRole('link', { name: 'your latest run' })).toHaveAttribute(
+      'href',
+      '/activities/42',
+    );
     expect(within(section).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/settings',
@@ -263,6 +330,61 @@ describe('Race Prognosis card', () => {
     await waitFor(() => expect(prognosisCharts.live()).toHaveLength(1));
     // With no today in the data, the latest day is read out by its date, not as "Today".
     expect(within(section).getByRole('status')).toHaveTextContent('24 Nov 2026');
+  });
+
+  it('explains itself in layers: subtitle, insight, and a closed "How to read this"', async () => {
+    const fetch = stubApi({ [BASE_URL]: PROGNOSIS });
+    renderDashboard();
+
+    const section = await card();
+    expect(
+      within(section).getByText(
+        'The times you could run today if you raced rested, on a flat course, in cool weather.',
+      ),
+    ).toBeInTheDocument();
+    // Marathon Shape 6.91%: 20% × (1 − 0.0691) = +18.6%.
+    expect(
+      await within(section).findByText(/includes a \+19% endurance penalty/),
+    ).toBeInTheDocument();
+    const toggle = within(section).getByRole('button', { name: 'How to read this' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(within(section).getByText(/up to \+20% for the marathon/)).toBeInTheDocument();
+    expect(
+      within(section).getByRole('link', { name: 'See all metrics in the Guide →' }),
+    ).toHaveAttribute('href', '/analytics/guide#race-prognosis');
+    // A current prognosis needs no latest Run.
+    expect(fetch.mock.calls.map(([input]) => String(input))).not.toContain(LATEST_RUN_URL);
+  });
+
+  it('marks its jargon as Terms and labels the chart as pace, higher being faster', async () => {
+    stubApi({ [BASE_URL]: PROGNOSIS });
+    renderDashboard();
+
+    const section = await card();
+    await within(section).findByText('55.5');
+    const summary = within(section).getByText('55.5').closest('dl')!;
+    expect(within(summary).getByRole('button', { name: 'Effective VO2max' })).toBeInTheDocument();
+    expect(within(summary).getByRole('button', { name: 'Marathon Shape' })).toBeInTheDocument();
+    expect(within(section).getByRole('figure', { name: 'Race Prognosis trend' })).toHaveTextContent(
+      'Predicted pace per km over time, higher is faster',
+    );
+  });
+
+  it('explains each race-day condition with its unit and a hint', async () => {
+    stubApi({ [BASE_URL]: PROGNOSIS });
+    renderDashboard();
+
+    const section = await card();
+    await within(section).findByText('55.5');
+    fireEvent.click(within(section).getByText('Race-day conditions'));
+    expect(within(section).getByLabelText('Temperature (°C)')).toHaveAccessibleDescription(
+      'The expected race-day air temperature.',
+    );
+    expect(within(section).getByLabelText('Course climb (m)')).toHaveAccessibleDescription(
+      'The course’s total ascent.',
+    );
+    expect(within(section).getByRole('button', { name: 'Course Derating' })).toBeInTheDocument();
   });
 
   it('keeps the typed conditions and the open form when the derated query fails', async () => {

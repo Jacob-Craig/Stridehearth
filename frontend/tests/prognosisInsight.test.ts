@@ -5,10 +5,7 @@ import type {
   RacePrognosisDayDto,
   RacePrognosisResponseDto,
 } from '../src/api/generated/types.gen';
-import {
-  enduranceFactor,
-  prognosisInsight,
-} from '../src/features/race-prognosis/prognosisInsight';
+import { enduranceFactor, prognosisInsight } from '../src/features/race-prognosis/prognosisInsight';
 
 const prediction = (
   distance: RacePredictionDto['distance'],
