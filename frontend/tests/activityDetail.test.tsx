@@ -763,6 +763,15 @@ describe('/activities/$activityId summary', () => {
         'Heat Acclimation50%',
         'Altitude Acclimation7%',
       ]);
+      for (const [label, defines] of [
+        ['Temperature', /6 °C for wrist heat/],
+        ['Heat Acclimation', /22 °C/],
+        ['Altitude Acclimation', /800 m/],
+      ] as const) {
+        expect(
+          within(await conditionsList()).getByRole('button', { name: label }),
+        ).toHaveAccessibleDescription(defines);
+      }
     });
 
     it('rounds temperatures to whole degrees and never shows a negative zero', async () => {
@@ -1046,6 +1055,13 @@ describe('/activities/$activityId Intervals', () => {
     renderApp('/activities/42');
 
     const table = await screen.findByRole('table', { name: /intervals/i });
+    // The Grade-Adjusted pace and Decoupling columns define themselves.
+    expect(within(table).getByRole('button', { name: 'Pace' })).toHaveAccessibleDescription(
+      /Grade-Adjusted Pace/,
+    );
+    expect(within(table).getByRole('button', { name: 'Decoupling' })).toHaveAccessibleDescription(
+      /Efficiency Factor/,
+    );
     const [, work, recovery] = within(table).getAllByRole('row');
     expect(work).toHaveAttribute('data-kind', 'WORK');
     expect(work).toHaveTextContent('Work');

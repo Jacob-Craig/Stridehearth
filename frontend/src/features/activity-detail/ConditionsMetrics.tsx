@@ -69,7 +69,7 @@ export function ConditionsMetrics({ conditions }: { conditions: ActivityConditio
             key={key}
             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm"
           >
-            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400 [&_button]:uppercase">
               {label}
             </span>
             <span className="mt-1 block text-xl font-bold tabular-nums">{value}</span>

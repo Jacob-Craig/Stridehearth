@@ -44,7 +44,7 @@ export function TableSection({
       </header>
       <div className="overflow-x-auto">
         <table aria-labelledby={headingId} className="w-full text-sm">
-          <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 [&_button]:uppercase">
             <tr>
               {columns.map(({ label, numeric, term }) => (
                 <th
