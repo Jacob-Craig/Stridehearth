@@ -5,14 +5,18 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.security.KeyPairGenerator
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Base64
+import javax.crypto.EncryptedPrivateKeyInfo
 import kotlin.io.path.name
 import kotlin.io.path.writeText
 import kotlin.test.assertEquals
@@ -184,6 +188,106 @@ class PreMigrationBackupTest {
     }
 
     @Test
+    fun `credentials in the URL's authority are used when neither the connection nor the query gives them`() {
+        val url = "jdbc:postgresql://auth%40user:p%3Ass@w@h:5432/db"
+
+        val fromAuthority = PgDumpDumper.libpqEnvironment(DatabaseConnection(url, null, null))
+        val fromQuery = PgDumpDumper.libpqEnvironment(DatabaseConnection("$url?user=q&password=qp", null, null))
+        val own = PgDumpDumper.libpqEnvironment(DatabaseConnection(url, "app", "secret"))
+
+        assertEquals(
+            mapOf("PGHOST" to "h", "PGPORT" to "5432", "PGDATABASE" to "db", "PGUSER" to "auth@user", "PGPASSWORD" to "p:ss@w"),
+            fromAuthority,
+        )
+        assertEquals("q" to "qp", fromQuery["PGUSER"] to fromQuery["PGPASSWORD"])
+        assertEquals("app" to "secret", own["PGUSER"] to own["PGPASSWORD"])
+    }
+
+    @Test
+    fun `a user with no password in the authority sets only the user`() {
+        val env = PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://bob@h/db", null, null))
+
+        assertEquals("bob", env["PGUSER"])
+        assertTrue("PGPASSWORD" !in env, env.toString())
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["secondary", "preferSecondary", "slave", "preferSlave", "PreferSecondary"])
+    fun `several hosts with a replica-first targetServerType are refused, since the dump must come from the primary`(type: String) {
+        val failure =
+            assertFailsWith<BackupFailedException> {
+                PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://a,b/db?targetServerType=$type", "u", "p"))
+            }
+
+        assertTrue("targetServerType=$type" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun `a single host ignores targetServerType`() {
+        val env = PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://a/db?targetServerType=secondary", "u", "p"))
+
+        assertEquals("a", env["PGHOST"])
+        assertTrue("PGTARGETSESSIONATTRS" !in env, env.toString())
+    }
+
+    /** A stand-in pg_dump that copies the key it was given to `seen-key` and reports whether it was mode 600, then fails. */
+    private fun keyCopyingPgDump(): String {
+        val script = dir.resolve("key-pg-dump")
+        script.writeText(
+            "#!/bin/sh\ncp \"\$PGSSLKEY\" \"${dir.resolve("seen-key")}\"\n" +
+                "echo \"key=\$PGSSLKEY mode=\$(find \"\$PGSSLKEY\" -perm 600)\"\nexit 3\n",
+        )
+        script.toFile().setExecutable(true)
+        return script.toString()
+    }
+
+    private fun dumpWithKey(key: Path): String {
+        val keyed = DatabaseConnection("jdbc:postgresql://db/stridehearth?sslmode=verify-full&sslkey=$key", "app", "secret")
+        return assertFailsWith<BackupFailedException> { PgDumpDumper(keyCopyingPgDump()).dump(keyed, dir.resolve("out")) }
+            .message
+            .orEmpty()
+    }
+
+    @Test
+    fun `a PKCS#8 DER sslkey is handed to pg_dump as a private PEM file, removed afterwards`() {
+        val der =
+            KeyPairGenerator
+                .getInstance("EC")
+                .apply { initialize(256) }
+                .generateKeyPair()
+                .private.encoded
+        val key = dir.resolve("client.pk8").also { Files.write(it, der) }
+
+        val message = dumpWithKey(key)
+
+        val pem = Files.readString(dir.resolve("seen-key"))
+        assertTrue(pem.startsWith("-----BEGIN PRIVATE KEY-----\n"), pem)
+        val body = pem.substringAfter("-----\n").substringBefore("-----END PRIVATE KEY-----")
+        assertTrue(der.contentEquals(Base64.getMimeDecoder().decode(body)), pem)
+        val handed = Path.of(message.substringAfter("key=").substringBefore(" mode="))
+        assertTrue(handed != key, message)
+        assertTrue("mode=$handed" in message, message)
+        assertTrue(!Files.exists(handed), "the PEM copy should be deleted: $handed")
+    }
+
+    @Test
+    fun `a PEM sslkey is handed to pg_dump as it is`() {
+        val key = dir.resolve("client.key").also { it.writeText("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n") }
+
+        assertTrue("key=$key " in dumpWithKey(key))
+    }
+
+    @Test
+    fun `an encrypted DER sslkey, or one that is not a key, is refused with the reason`() {
+        val encrypted = EncryptedPrivateKeyInfo("PBEWithMD5AndDES", ByteArray(48)).encoded
+        val encryptedKey = dir.resolve("encrypted.pk8").also { Files.write(it, encrypted) }
+        val garbage = dir.resolve("garbage.pk8").also { Files.write(it, byteArrayOf(1, 2, 3)) }
+
+        assertTrue("encrypted" in dumpWithKey(encryptedKey))
+        assertTrue("not a PEM or PKCS#8 DER private key" in dumpWithKey(garbage))
+    }
+
+    @Test
     fun `ssl=true with the non-validating factory is require, not verify-full`() {
         val url = "jdbc:postgresql://h/db?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory"
 
@@ -253,9 +357,19 @@ class PreMigrationBackupTest {
                 Arguments.of(
                     "jdbc:postgresql://a:1,b:2/stridehearth",
                     mapOf(
-                        "PGHOST" to "a",
-                        "PGPORT" to "1",
+                        "PGHOST" to "a,b",
+                        "PGPORT" to "1,2",
                         "PGDATABASE" to "stridehearth",
+                        "PGTARGETSESSIONATTRS" to "primary",
+                    ),
+                ),
+                Arguments.of(
+                    "jdbc:postgresql://a,[::2]:2/stridehearth?targetServerType=preferPrimary",
+                    mapOf(
+                        "PGHOST" to "a,::2",
+                        "PGPORT" to ",2",
+                        "PGDATABASE" to "stridehearth",
+                        "PGTARGETSESSIONATTRS" to "primary",
                     ),
                 ),
                 Arguments.of("jdbc:postgresql:///stridehearth", mapOf("PGDATABASE" to "stridehearth")),

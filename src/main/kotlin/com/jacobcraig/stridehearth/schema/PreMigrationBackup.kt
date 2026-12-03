@@ -7,10 +7,15 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.KeyFactory
+import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Clock
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Base64
 import java.util.concurrent.TimeUnit
+import javax.crypto.EncryptedPrivateKeyInfo
 
 /** How to reach the database being dumped. */
 data class DatabaseConnection(
@@ -111,7 +116,8 @@ class PgDumpDumper(
         connection: DatabaseConnection,
         target: Path,
     ) {
-        val env = libpqEnvironment(connection)
+        val pemKey = libpqEnvironment(connection)["PGSSLKEY"]?.let { pemCopyOfDerKey(Path.of(it)) }
+        val env = libpqEnvironment(connection).let { if (pemKey == null) it else it + ("PGSSLKEY" to pemKey.toString()) }
         val log = Files.createTempFile("pg_dump-", ".log")
         try {
             val process =
@@ -134,10 +140,51 @@ class PgDumpDumper(
             }
         } finally {
             runCatching { Files.deleteIfExists(log) }
+            pemKey?.let { runCatching { Files.deleteIfExists(it) } }
         }
     }
 
     internal companion object {
+        private val KEY_ALGORITHMS = listOf("RSA", "EC", "Ed25519", "Ed448", "DSA", "X25519", "X448")
+
+        private val OWNER_ONLY = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+
+        /**
+         * pgjdbc's `sslkey` is a PKCS#8 DER file, while libpq reads only PEM. A DER key is copied, as PEM, to a temp
+         * file only its owner can read (libpq refuses a key others can read), which [dump] deletes afterwards. Returns
+         * null when the key is already PEM, or unreadable (pg_dump then reports it). An encrypted DER key is refused:
+         * pg_dump has no way to be given its password.
+         */
+        private fun pemCopyOfDerKey(key: Path): Path? {
+            val bytes =
+                try {
+                    Files.readAllBytes(key)
+                } catch (e: IOException) {
+                    return null
+                }
+            val head = String(bytes, 0, minOf(bytes.size, 64), StandardCharsets.US_ASCII)
+            if (head.trimStart().startsWith("-----BEGIN")) return null
+            if (runCatching { EncryptedPrivateKeyInfo(bytes) }.isSuccess) {
+                throw BackupFailedException(
+                    "the sslkey $key is an encrypted PKCS#8 DER key, and pg_dump cannot be given its password. " +
+                        "Give the Server an unencrypted key.",
+                )
+            }
+            val isKey =
+                KEY_ALGORITHMS.any { algorithm ->
+                    runCatching { KeyFactory.getInstance(algorithm).generatePrivate(PKCS8EncodedKeySpec(bytes)) }.isSuccess
+                }
+            if (!isKey) throw BackupFailedException("the sslkey $key is not a PEM or PKCS#8 DER private key.")
+            val pem =
+                "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(bytes) +
+                    "\n-----END PRIVATE KEY-----\n"
+            return try {
+                Files.createTempFile("pg_dump-key-", ".pem", OWNER_ONLY).also { Files.writeString(it, pem) }
+            } catch (e: IOException) {
+                throw BackupFailedException("could not write a PEM copy of the sslkey $key (${e.message}).", e)
+            }
+        }
+
         /** Drops every ambient `PG*` variable from [environment] (a service file, options, a password file...) and sets [env]. */
         fun replacePgVariables(
             environment: MutableMap<String, String>,
@@ -165,12 +212,29 @@ class PgDumpDumper(
         }
 
         /**
-         * The `PG*` variables for [connection]. Understood from the JDBC URL: host, port, database, `user`,
-         * `password`, `ssl=true` and `sslmode` (to PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey`. Everything
-         * else (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The
-         * connection's own username and password win over the URL's. Not understood: `user:password@` in the
-         * authority (pgjdbc does not read it either), a PKCS#8 DER `sslkey` (libpq wants PEM, so give pg_dump a PEM
-         * key), and a replica listed first among several hosts (the first host is dumped as listed).
+         * A URL listing several hosts that prefers a standby would have pgjdbc (and Flyway) connect to one, and a dump of
+         * a standby can lag the primary. Rather than guess, the backup refuses it.
+         */
+        private fun refuseReplicaFirst(targetServerType: String?) {
+            if (targetServerType == null) return
+            if (REPLICA_FIRST.any { it.equals(targetServerType, ignoreCase = true) }) {
+                throw BackupFailedException(
+                    "the JDBC URL lists several hosts with targetServerType=$targetServerType, but the backup must come " +
+                        "from the primary the migrations run on. Use targetServerType=primary, or list only the primary.",
+                )
+            }
+        }
+
+        private val REPLICA_FIRST = listOf("secondary", "preferSecondary", "slave", "preferSlave")
+
+        /**
+         * The `PG*` variables for [connection]. Understood from the JDBC URL: hosts and ports, database, `user` and
+         * `password` (as query parameters, or as `user:password@` before the hosts), `ssl=true` and `sslmode` (to
+         * PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey` ([dump] turns a DER `sslkey` into PEM). Everything else
+         * (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The connection's
+         * own username and password win over the query's, which win over the authority's. Several hosts are all handed
+         * to libpq with PGTARGETSESSIONATTRS=primary, so the primary is dumped whichever is listed first; a
+         * replica-first `targetServerType` with several hosts is refused.
          */
         fun libpqEnvironment(connection: DatabaseConnection): Map<String, String> {
             val url = connection.jdbcUrl
@@ -183,14 +247,22 @@ class PgDumpDumper(
             val authority =
                 Regex("^(?:jdbc:)?postgres(?:ql)?://([^/?]*)").find(url)?.groupValues?.get(1)
                     ?: throw BackupFailedException("the JDBC URL is not a jdbc:postgresql:// URL.")
-            // Several hosts may be listed (failover); the first is dumped.
-            val first = authority.substringAfterLast('@').substringBefore(',')
-            val (host, port) =
-                if (first.startsWith("[")) {
-                    first.substringAfter('[').substringBefore(']') to first.substringAfter(']', "").removePrefix(":")
-                } else {
-                    first.substringBefore(':') to first.substringAfter(':', "")
+            // `user:password@` (percent-encoded) may precede the hosts; a password may itself hold an unencoded `@`.
+            val userInfo = authority.substringBeforeLast('@', "")
+            val authorityUser = userInfo.substringBefore(':').takeIf { it.isNotEmpty() }?.let(::decode)
+            val authorityPassword = if (':' in userInfo) decode(userInfo.substringAfter(':')) else null
+            // Several hosts may be listed (failover). libpq takes them as comma-separated lists, an empty port being
+            // the default one.
+            val hostPorts =
+                authority.substringAfterLast('@').split(',').map { entry ->
+                    if (entry.startsWith("[")) {
+                        entry.substringAfter('[').substringBefore(']') to entry.substringAfter(']', "").removePrefix(":")
+                    } else {
+                        entry.substringBefore(':') to entry.substringAfter(':', "")
+                    }
                 }
+            val host = hostPorts.joinToString(",") { it.first }.takeIf { hostPorts.any { (h, _) -> h.isNotEmpty() } }.orEmpty()
+            val port = hostPorts.joinToString(",") { it.second }.takeIf { hostPorts.any { (_, p) -> p.isNotEmpty() } }.orEmpty()
             val params =
                 (uri.rawQuery ?: "")
                     .split('&')
@@ -198,16 +270,20 @@ class PgDumpDumper(
                     .associate { decode(it.substringBefore('=')) to decode(it.substringAfter('=', "")) }
             val database = decode(uri.rawPath.orEmpty().removePrefix("/"))
             val sslMode = params["sslmode"] ?: sslModeFromSslParameter(params)
+            val severalHosts = hostPorts.size > 1
+            if (severalHosts) refuseReplicaFirst(params["targetServerType"])
             return buildMap {
                 if (host.isNotEmpty()) put("PGHOST", host)
                 if (port.isNotEmpty()) put("PGPORT", port)
                 if (database.isNotEmpty()) put("PGDATABASE", database)
-                (connection.username ?: params["user"])?.let { put("PGUSER", it) }
-                (connection.password ?: params["password"])?.let { put("PGPASSWORD", it) }
+                (connection.username ?: params["user"] ?: authorityUser)?.let { put("PGUSER", it) }
+                (connection.password ?: params["password"] ?: authorityPassword)?.let { put("PGPASSWORD", it) }
                 sslMode?.let { put("PGSSLMODE", it) }
                 params["sslrootcert"]?.let { put("PGSSLROOTCERT", it) }
                 params["sslcert"]?.let { put("PGSSLCERT", it) }
                 params["sslkey"]?.let { put("PGSSLKEY", it) }
+                // The dump must come from the primary the migrations are about to run on, never a lagging standby.
+                if (severalHosts) put("PGTARGETSESSIONATTRS", "primary")
             }
         }
     }

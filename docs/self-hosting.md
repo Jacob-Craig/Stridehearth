@@ -124,6 +124,23 @@ applies no migration and does not start. A restart with nothing to migrate, and 
 write no backup. The image bundles the PostgreSQL 18 client for this, which can dump PostgreSQL 18 and older
 servers. A host directory mounted at `/app/backups` must be writable by uid 10001 (`chown 10001:10001 <dir>`).
 
+`pg_dump` connects with the same settings as the Server, read from `SPRING_DATASOURCE_URL`,
+`SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`. A plain `jdbc:postgresql://host:port/database` URL
+needs nothing more. For other URLs:
+
+- **Credentials.** `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` win over `user=` and `password=` in
+  the URL, which win over `user:password@` before the host. Percent-encode any `@`, `:`, `/` or `%` in them.
+- **TLS.** `sslmode=` is passed on as it is. `ssl=true` alone means `verify-full`, while `ssl=true` with
+  `sslfactory=org.postgresql.ssl.NonValidatingFactory` means `require`. `sslrootcert`, `sslcert` and `sslkey` are
+  passed on. A PKCS#8 DER `sslkey` (the form the JDBC driver reads) is turned into the PEM form `pg_dump` needs for
+  the length of the dump. An *encrypted* DER key cannot be handed to `pg_dump`, so the Server refuses to back up and
+  does not start: give it an unencrypted key, kept readable only by uid 10001.
+- **Several hosts** (`jdbc:postgresql://a:5432,b:5432/database`). The backup always dumps the primary, whichever host
+  is listed first. If the URL also says `targetServerType=secondary`, `preferSecondary`, `slave` or `preferSlave`,
+  the Server refuses to back up and does not start, because migrations have to run on the primary. Use
+  `targetServerType=primary`, or list only the primary.
+- A URL with a malformed `%` escape is refused the same way, naming the problem.
+
 To go back to the Release you ran before a One-way Release, restore the dump taken at that upgrade, then run the old
 Release. The dump replaces the whole database, so anything recorded since the upgrade is lost. Redis is not backed up
 or restored: its state (such as rate-limit counters) starts over. Sign-in sessions live in the Server's memory, so
