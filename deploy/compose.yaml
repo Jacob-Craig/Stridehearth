@@ -7,10 +7,9 @@
 services:
   stridehearth:
     # Pinned to an exact image (ADR-0009): a floating tag combined with an auto-updater could apply a One-way Release
-    # without anyone choosing to (ADR-0010). No Release has been tagged yet, so this pins the Edge Build by digest.
-    # Once one exists, prefer a version: ghcr.io/jacob-craig/stridehearth:X.Y.Z
+    # without anyone choosing to (ADR-0010). This pins Release 0.1.0 by version and digest.
     # Dependabot does not bump this pin; change it by hand when you choose to upgrade (docs/self-hosting.md).
-    image: ghcr.io/jacob-craig/stridehearth@sha256:62f59f8cf15f8b9634c8779efdc5d78f5445167a1f69bac0f9a4dc93ecbd2b06
+    image: ghcr.io/jacob-craig/stridehearth:0.1.0@sha256:04c975cc38e23208e4602fe10a153faa708ae1723fc8282e36bb76808d1a869d
     restart: unless-stopped
     ports:
       # Plain HTTP, reachable only from this host. Put a TLS-terminating reverse proxy in front for remote access.

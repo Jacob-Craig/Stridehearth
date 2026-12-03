@@ -59,10 +59,12 @@ container. Existing accounts are unaffected. Any value other than `closed` or `o
 Pin an exact version or digest. A floating tag combined with an auto-updater can apply a One-way Release (one with
 irreversible migrations) without anyone choosing to (ADR-0010).
 
-The sample pins every image by digest. Upgrading means editing the pin yourself:
+The sample pins every image by digest, and the Stridehearth image by its version as well
+(`:X.Y.Z@sha256:…`). Upgrading means editing the pin yourself:
 
-- **Stridehearth.** Replace the digest, or switch the reference to a version tag such as `:X.Y.Z`, to move to the
-  Release you want, after reading its notes. A One-way Release cannot be undone without a backup, and the Server
+- **Stridehearth.** Change the version and the digest together to move to the Release you want, after reading its
+  notes. Docker pulls by the digest when both are given, so changing only the version leaves you on the old image.
+  `docker buildx imagetools inspect ghcr.io/jacob-craig/stridehearth:X.Y.Z` prints a Release's digest. A One-way Release cannot be undone without a backup, and the Server
   takes one for you: see [Backups and going back](#backups-and-going-back).
 - **PostgreSQL (PostGIS) and Redis.** Update the tag and digest when you choose to. You can copy them from the
   latest `deploy/compose.yaml` in this repository, which is kept current. Before copying, compare the PostgreSQL
