@@ -25,10 +25,10 @@ import kotlin.test.assertTrue
  * `build/reports/heatmap-performance/`.
  *
  * The run fails if the shipped renderer misses a target that passes today: the tile p95 targets (300 ms to z12, 600 ms
- * for z13-14) on the one-at-a-time tiles with warm PostgreSQL buffers, and the tile size on every zoom. The known
- * misses stay report-only, marked "known, #122" in the tables, until #122 fixes them: z15 and z16 on warm buffers,
- * the busiest z13 and z14 tiles with cold buffers, and concurrent load (the per-zoom p95 table shows which zoom
- * misses). The heatmap route write is report-only too. Timings are only meaningful on an idle machine.
+ * from z13) on the one-at-a-time tiles at every zoom, with warm and with cold PostgreSQL buffers, and the tile size on
+ * every zoom. #122's multi-threaded draw brought z15, z16 and the cold-buffer z13 and z14 tiles under target, in three
+ * idle-machine runs out of three. Concurrent load still misses and stays report-only, marked "known, #122" in the
+ * tables (the per-zoom p95 table shows which zoom misses). The heatmap route write is report-only too. Timings are only meaningful on an idle machine.
  *
  * `-PheatmapActivities=N` seeds N Activities instead of 10,000.
  */
@@ -114,8 +114,9 @@ class HeatmapPerformanceHarness {
     /**
      * Whether the variants that claim to draw exactly what ships (the shipped settings, and the chunked mask sweep) do.
      * Variants share the shipped renderer's code and override only its settings, so this checks those overrides, not
-     * a copy. Pixels may differ by a step or two: a parallel scan returns rows in a varying order, and the
-     * density adds up in that order, so even the shipped renderer is not byte-for-byte repeatable.
+     * a copy. Until #122 pixels could differ by a step or two, as a parallel scan returns rows in a varying order and the
+     * density was added up in floating point in that order. It now adds up in whole coverage steps, so the order no
+     * longer matters; the tolerance stays for variants.
      */
     private fun sameLookVariantsMatchShipped(bench: HeatmapBench): Boolean {
         val tiles = HeatmapBench.ZOOMS.flatMap { bench.busiestTiles(it, 2) }
@@ -127,7 +128,7 @@ class HeatmapPerformanceHarness {
         // Every variant gets its row, even after one fails.
         val matches =
             listOf(RasterVariant.SHIPPED, CHUNKED_SWEEP).map { variant ->
-                val renderer = variant.renderer(bench.jdbcClient)
+                val renderer = variant.renderer(bench.jdbcClient, bench.drawPool)
                 val difference =
                     tiles.maxOf { tile ->
                         channelDifference(render(bench, bench.renderer, tile), render(bench, renderer, tile))
@@ -168,8 +169,9 @@ class HeatmapPerformanceHarness {
         line(
             "Each tile is rendered once here: there is no tile cache, so every render is cold for the renderer. PostgreSQL is " +
                 "not cold: its buffers and the OS cache are warm from seeding, so DB times are optimistic; the next section " +
-                "measures the busiest tiles with cold buffers. DB ms is wall time in statements; JVM CPU ms is the rendering " +
-                "thread's CPU time; DB CPU ms is PostgreSQL's CPU time from its container's cgroup, over the zoom's tiles, " +
+                "measures the busiest tiles with cold buffers. DB ms is wall time in statements; JVM CPU ms is the CPU time of " +
+                "the rendering thread and the draw pool's threads, and alloc MB their allocations; " +
+                "DB CPU ms is PostgreSQL's CPU time from its container's cgroup, over the zoom's tiles, " +
                 "per tile. " +
                 "A spread of $SPREAD tiles per zoom: the busiest half and a random half of the tiles with routes. " +
                 "z3, z8 and z14 are the ticket's zooms; z6 and z10 are the first zooms of " +
@@ -224,10 +226,10 @@ class HeatmapPerformanceHarness {
                 )} | ${ms(samples.p95 { it.cpuMillis })} | ${databaseCpuMillis?.let(::ms) ?: "n/a"} | " +
                 "${mb(samples.p95 { it.allocatedBytes.toDouble() })} | ${kb(samples.p50 { it.pngBytes.toDouble() })} | " +
                 "${kb(maxBytes.toDouble())} | ${samples.count { it.routesDrawn }} | " +
-                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES, enforced = z <= LAST_ENFORCED_ZOOM)} |",
+                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES)} |",
         )
         if (maxBytes >= TILE_TARGET_BYTES) enforcedMisses += "z$z max tile ${kb(maxBytes.toDouble())} KB"
-        if (z <= LAST_ENFORCED_ZOOM && p95 >= tileTargetMillis(z)) enforcedMisses += "z$z p95 ${ms(p95)} ms"
+        if (p95 >= tileTargetMillis(z)) enforcedMisses += "z$z p95 ${ms(p95)} ms"
     }
 
     /**
@@ -256,8 +258,9 @@ class HeatmapPerformanceHarness {
                 "| z$z | ${samples.size} | ${percentileCells(
                     samples.map { it.wallMillis },
                 )} | ${ms(samples.p95 { it.databaseMillis })} | " +
-                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z), enforced = false)} |",
+                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z))} |",
             )
+            if (p95 >= tileTargetMillis(z)) enforcedMisses += "z$z cold buffers p95 ${ms(p95)} ms"
         }
     }
 
@@ -269,7 +272,7 @@ class HeatmapPerformanceHarness {
         )
         listOf(3, 8, 13, 14).forEach { z ->
             val tile = bench.busiestTiles(z, 1).single()
-            val statements = bench.statementsFor(RasterVariant.SHIPPED.renderer(bench.jdbcClient), tile)
+            val statements = bench.statementsFor(RasterVariant.SHIPPED.renderer(bench.jdbcClient, bench.drawPool), tile)
             line()
             line("### z$z tile ${tile.x}/${tile.y} (${bench.activitiesThrough(tile)} Activities pass through it)")
             statements.forEach { statement ->
@@ -289,20 +292,22 @@ class HeatmapPerformanceHarness {
         line(
             "The ${tiles.size} busiest tiles at z3, z8, z13 and z14, rendered on a pool of threads. Peak heap is the whole test " +
                 "JVM's heap in use, garbage included, sampled every 2 ms: an upper bound, not memory per tile. DB CPU s is " +
-                "PostgreSQL's CPU time over the whole run, from its container's cgroup.",
+                "PostgreSQL's CPU time over the whole run, from its container's cgroup. JVM CPU ms and alloc MB are each " +
+                "tile's rendering thread only: the draw pool's threads serve every tile at once, so their CPU time is " +
+                "given for the whole run as Draw pool CPU s.",
         )
         line()
         line(
-            "| Threads | Tiles | Wall s | Tiles/s | p50 ms | p95 ms | max ms | p95 JVM CPU ms | DB CPU s | p95 alloc MB | " +
-                "Peak heap MB | Target |",
+            "| Threads | Tiles | Wall s | Tiles/s | p50 ms | p95 ms | max ms | p95 JVM CPU ms | Draw pool CPU s | DB CPU s | " +
+                "p95 alloc MB | Peak heap MB | Target |",
         )
-        line("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+        line("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
         val runs = listOf(1, 4, 8).map { threads -> threads to bench.measureConcurrently(bench.renderer, tiles, threads) }
         runs.forEach { (threads, run) ->
             line(
                 "| $threads | ${tiles.size} | ${ms(run.wallMillis / 1000)} | ${ms(tiles.size / (run.wallMillis / 1000))} | " +
                     "${percentileCells(run.samples.map { it.wallMillis })} | ${ms(run.samples.p95 { it.cpuMillis })} | " +
-                    "${run.databaseCpuMillis?.let { ms(it / 1000) } ?: "n/a"} | " +
+                    "${ms(run.drawPoolCpuMillis / 1000)} | ${run.databaseCpuMillis?.let { ms(it / 1000) } ?: "n/a"} | " +
                     "${mb(run.samples.p95 { it.allocatedBytes.toDouble() })} | ${mb(run.peakHeapBytes.toDouble())} | " +
                     "${verdict(meetsTileTargets(run.samples), enforced = false)} |",
             )
@@ -339,7 +344,7 @@ class HeatmapPerformanceHarness {
         line("|---|---|" + HeatmapBench.ZOOMS.joinToString("") { "---:|" } + "---:|")
         val tilesDir = File(reportDir, "tiles").apply { mkdirs() }
         VARIANTS.forEach { variant ->
-            val renderer = variant.renderer(bench.jdbcClient)
+            val renderer = variant.renderer(bench.jdbcClient, bench.drawPool)
             val byZoom = HeatmapBench.ZOOMS.map { z -> bench.measure(renderer, bench.busiestTiles(z, VARIANT_TILES)) }
             line(
                 "| ${variant.name} | ${if (variant.changesLook) "changes" else "same"} | " +
@@ -403,7 +408,7 @@ class HeatmapPerformanceHarness {
 
     private val notes = mutableListOf<String>()
 
-    /** Misses of targets that pass today; the run fails on any. Misses tracked in #122 are not added. */
+    /** Misses of targets that pass today; the run fails on any. Concurrent-load misses are not added. */
     private val enforcedMisses = mutableListOf<String>()
 
     private fun flushNotes() {
@@ -431,10 +436,6 @@ class HeatmapPerformanceHarness {
         private const val TILE_TARGET_MILLIS = 300.0
         private const val STREET_TILE_TARGET_MILLIS = 600.0
         private const val STREET_ZOOM = 13
-
-        // Asserted on warm buffers up to here. z15 and z16 (and cold buffers and concurrent load from z13) miss today:
-        // #122 tracks them, so they are reported, not asserted.
-        private const val LAST_ENFORCED_ZOOM = 14
 
         private fun tileTargetMillis(z: Int) = if (z < STREET_ZOOM) TILE_TARGET_MILLIS else STREET_TILE_TARGET_MILLIS
 

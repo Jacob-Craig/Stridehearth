@@ -14,7 +14,8 @@ import java.nio.ByteOrder
  * keep their sub-pixel position for antialiasing. Tiles carry no Activity ids or counts.
  *
  * Its [RasterSettings] are always [RasterSettings.SHIPPED] in the application; the performance harness (#110) builds it
- * with variant settings to time alternatives through this same code.
+ * with variant settings to time alternatives through this same code. A busy tile's Activities are drawn on several
+ * threads from the application's one [TileDrawPool], with the same bytes as on one.
  *
  * There is deliberately **no server-side tile cache in v1**: see [HeatmapTileRenderer].
  */
@@ -23,9 +24,11 @@ class RasterDensityTileRenderer internal constructor(
     private val jdbcClient: JdbcClient,
     private val fullHeat: FullHeat,
     private val settings: RasterSettings,
+    private val drawPool: TileDrawPool,
 ) : HeatmapTileRenderer {
     @Autowired
-    constructor(jdbcClient: JdbcClient, fullHeat: FullHeat) : this(jdbcClient, fullHeat, RasterSettings.SHIPPED)
+    constructor(jdbcClient: JdbcClient, fullHeat: FullHeat, drawPool: TileDrawPool) :
+        this(jdbcClient, fullHeat, RasterSettings.SHIPPED, drawPool)
 
     override val id = ID
     override val version = VERSION
@@ -41,7 +44,7 @@ class RasterDensityTileRenderer internal constructor(
             if (routes.isEmpty()) {
                 DensityRaster.EMPTY_PNG
             } else {
-                DensityRaster.render(routes, tile.z, fullHeat.of(scope, revision, tile.z), settings)
+                DensityRaster.render(routes, tile.z, fullHeat.of(scope, revision, tile.z), settings, drawPool)
             }
         return RenderedTile(png, MEDIA_TYPE)
     }

@@ -84,7 +84,7 @@ class HeatmapRouteMigrationIntegrationTest {
 
         val jdbcClient = JdbcClient.create(dataSource)
         val rendered =
-            RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient))
+            RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient), TileDrawPool.SERIAL)
                 .render(HeatmapScope(athlete), HeatmapRepository(jdbcClient).revision(athlete), TileCoordinate(tile.z, tile.x, tile.y))
         val raster = RasterTile.decode(rendered.bytes)
         starts.forEach { (externalId, start) ->

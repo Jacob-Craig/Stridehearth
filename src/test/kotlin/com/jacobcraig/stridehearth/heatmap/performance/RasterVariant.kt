@@ -6,6 +6,7 @@ import com.jacobcraig.stridehearth.heatmap.HeatmapTileRenderer
 import com.jacobcraig.stridehearth.heatmap.RasterBand
 import com.jacobcraig.stridehearth.heatmap.RasterDensityTileRenderer
 import com.jacobcraig.stridehearth.heatmap.RasterSettings
+import com.jacobcraig.stridehearth.heatmap.TileDrawPool
 import com.jacobcraig.stridehearth.heatmap.TileHeat
 import com.jacobcraig.stridehearth.heatmap.TileRoute
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -62,9 +63,11 @@ internal data class RasterVariant(
     val chunkedSweep: Boolean = false,
     val tilePixelTolerance: Double? = null,
 ) {
-    /** The shipped renderer, drawing with this variant's settings, with its own Full Heat cache. */
-    fun renderer(jdbcClient: JdbcClient): HeatmapTileRenderer =
-        RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient), VariantSettings(this))
+    /** The shipped renderer, drawing with this variant's settings on [drawPool], with its own Full Heat cache. */
+    fun renderer(
+        jdbcClient: JdbcClient,
+        drawPool: TileDrawPool,
+    ): HeatmapTileRenderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient), VariantSettings(this), drawPool)
 
     companion object {
         val SHIPPED = RasterVariant("shipped", changesLook = false)

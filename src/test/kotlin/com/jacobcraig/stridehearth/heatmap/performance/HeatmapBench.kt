@@ -14,6 +14,7 @@ import com.jacobcraig.stridehearth.heatmap.RasterDensityTileRenderer
 import com.jacobcraig.stridehearth.heatmap.RenderedTile
 import com.jacobcraig.stridehearth.heatmap.Tile
 import com.jacobcraig.stridehearth.heatmap.TileCoordinate
+import com.jacobcraig.stridehearth.heatmap.TileDrawPool
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
@@ -40,10 +41,14 @@ import kotlin.random.Random
 class TileSample(
     val tile: Tile,
     val wallMillis: Double,
-    /** CPU time of the rendering thread, so the JVM's share: fetching rows, drawing, blurring and encoding. */
+    /**
+     * The JVM's CPU time for the tile: fetching rows, drawing, blurring and encoding, on the rendering thread and,
+     * when tiles are measured one at a time, the draw pool's threads. Measured concurrently, only the rendering thread.
+     */
     val cpuMillis: Double,
     /** Wall time spent in PostgreSQL statements, including fetching their rows. */
     val databaseMillis: Double,
+    /** Bytes allocated for the tile, by the same threads as [cpuMillis]. */
     val allocatedBytes: Long,
     /** The size of the encoded tile. */
     val pngBytes: Int,
@@ -57,6 +62,8 @@ class ConcurrentRun(
     val samples: List<TileSample>,
     val wallMillis: Double,
     val peakHeapBytes: Long,
+    /** The draw pool's CPU time over the whole run, which the concurrent samples leave out. */
+    val drawPoolCpuMillis: Double,
     /** PostgreSQL's CPU time over the whole run, from its container's cgroup, or null where that is unreadable. */
     val databaseCpuMillis: Double?,
 )
@@ -99,8 +106,11 @@ class HeatmapBench private constructor(
     /** A [JdbcClient] whose statements the bench times; renderers under test are built on it. */
     val jdbcClient: JdbcClient = JdbcClient.create(timer.dataSource)
 
+    /** The application's draw pool at its default size, half the processors, shared by every renderer here. */
+    val drawPool = TileDrawPool(threads = 0)
+
     /** The shipped renderer, with its own Full Heat cache, as the application builds it. */
-    val renderer: HeatmapTileRenderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient))
+    val renderer: HeatmapTileRenderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient), drawPool)
 
     val athleteId: Long =
         pool.connection.use { connection ->
@@ -347,7 +357,7 @@ class HeatmapBench private constructor(
     fun measure(
         renderer: HeatmapTileRenderer,
         tiles: List<Tile>,
-    ): List<TileSample> = tiles.map { measureOne(renderer, it) }
+    ): List<TileSample> = tiles.map { measureOne(renderer, it, withDrawPool = true) }
 
     /** Renders [tiles] on [threads] threads at once, measuring each render and the JVM's peak heap meanwhile. */
     fun measureConcurrently(
@@ -369,11 +379,17 @@ class HeatmapBench private constructor(
         val executor = Executors.newFixedThreadPool(threads)
         try {
             val databaseCpuBefore = databaseCpuMicros()
+            val drawPoolBefore = drawPoolUsage()
             val started = System.nanoTime()
-            val samples = tiles.map { tile -> executor.submit<TileSample> { measureOne(renderer, tile) } }.map { it.get() }
+            // The draw pool's threads serve every tile at once, so its time can't be split between them.
+            val samples =
+                tiles
+                    .map { tile -> executor.submit<TileSample> { measureOne(renderer, tile, withDrawPool = false) } }
+                    .map { it.get() }
             val wall = (System.nanoTime() - started) / 1e6
             val databaseCpuMillis = databaseCpuBefore?.let { before -> databaseCpuMicros()?.let { (it - before) / 1e3 } }
-            return ConcurrentRun(samples, wall, peak.get(), databaseCpuMillis)
+            val drawPoolCpuMillis = drawPoolUsage().since(drawPoolBefore).cpuNanos / 1e6
+            return ConcurrentRun(samples, wall, peak.get(), drawPoolCpuMillis, databaseCpuMillis)
         } finally {
             executor.shutdownNow()
             sampling.set(false)
@@ -381,12 +397,46 @@ class HeatmapBench private constructor(
         }
     }
 
+    /** CPU time and allocations of each of the draw pool's threads so far, by thread id. */
+    private class ThreadUsage(
+        val cpuNanos: Map<Long, Long>,
+        val allocatedBytes: Map<Long, Long>,
+    ) {
+        /** The usage since [before], summed over the threads; a thread started since then counts from zero. */
+        fun since(before: ThreadUsage) =
+            Usage(
+                cpuNanos = cpuNanos.entries.sumOf { (id, nanos) -> nanos - (before.cpuNanos[id] ?: 0) },
+                allocatedBytes = allocatedBytes.entries.sumOf { (id, bytes) -> bytes - (before.allocatedBytes[id] ?: 0) },
+            )
+    }
+
+    private class Usage(
+        val cpuNanos: Long,
+        val allocatedBytes: Long,
+    )
+
+    private val threadMx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    private fun drawPoolUsage(): ThreadUsage {
+        val ids = drawPool.poolThreadIds()
+        val allocated = threadMx.getThreadAllocatedBytes(ids)
+        return ThreadUsage(
+            cpuNanos = ids.associateWith { threadMx.getThreadCpuTime(it).coerceAtLeast(0) },
+            allocatedBytes = ids.indices.associate { ids[it] to allocated[it].coerceAtLeast(0) },
+        )
+    }
+
+    /**
+     * Renders [tile], measuring it. [withDrawPool] adds the draw pool's CPU time and allocations meanwhile, which is
+     * the tile's own only while no other tile is drawn at the same time.
+     */
     private fun measureOne(
         renderer: HeatmapTileRenderer,
         tile: Tile,
+        withDrawPool: Boolean,
     ): TileSample {
-        val threadMx = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val threadId = Thread.currentThread().id
+        val drawPoolBefore = if (withDrawPool) drawPoolUsage() else null
         val allocatedBefore = threadMx.getThreadAllocatedBytes(threadId)
         val cpuBefore = threadMx.currentThreadCpuTime
         val started = System.nanoTime()
@@ -397,12 +447,15 @@ class HeatmapBench private constructor(
                     timer.timed { render(renderer, tile) }
             }
         val (rendered, databaseMillis) = timed
+        val cpuNanos = threadMx.currentThreadCpuTime - cpuBefore
+        val allocatedBytes = threadMx.getThreadAllocatedBytes(threadId) - allocatedBefore
+        val helpers = drawPoolBefore?.let { drawPoolUsage().since(it) } ?: Usage(0, 0)
         return TileSample(
             tile = tile,
             wallMillis = (System.nanoTime() - started) / 1e6,
-            cpuMillis = (threadMx.currentThreadCpuTime - cpuBefore) / 1e6,
+            cpuMillis = (cpuNanos + helpers.cpuNanos) / 1e6,
             databaseMillis = databaseMillis,
-            allocatedBytes = threadMx.getThreadAllocatedBytes(threadId) - allocatedBefore,
+            allocatedBytes = allocatedBytes + helpers.allocatedBytes,
             pngBytes = rendered.bytes.size,
             routesDrawn = !rendered.bytes.contentEquals(DensityRaster.EMPTY_PNG),
             statements = statements,
@@ -451,6 +504,7 @@ class HeatmapBench private constructor(
     ): String = explain(tileQuery(statementsFor(renderer, tile)), allowSequentialScan)
 
     override fun close() {
+        drawPool.close()
         pool.close()
         postgres.stop()
     }
