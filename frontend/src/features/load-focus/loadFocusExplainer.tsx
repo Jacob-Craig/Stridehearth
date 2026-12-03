@@ -19,7 +19,7 @@ export const loadFocusExplainer: Explainer = {
       <li>The marker is your share; the green band is the target.</li>
       <li>Targets: 75–85% easy, at most 5% threshold, 15–20% hard.</li>
       <li>A green percentage is on target; an amber one is off it.</li>
-      <li>The label compares your zones with each other, not with the targets.</li>
+      <li>The pill names your mix. Polarized, more zone 3 than zone 2, is the aim.</li>
     </ul>
   ),
   whatToDo: (
@@ -41,5 +41,5 @@ export const loadFocusExplainer: Explainer = {
       . A window gets its label after an hour of zoned running.
     </p>
   ),
-  terms: ['seiler-zone', 'lthr', 'threshold-pace'],
+  terms: ['seiler-zone', 'intensity-distribution', 'lthr', 'threshold-pace'],
 };

@@ -7,6 +7,7 @@ import type {
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { parseApiError } from '../../utils/error';
 import { ChartExplainer } from '../explainers/ChartExplainer';
+import { Term } from '../explainers/Term';
 import type { QueryState } from '../pace-duration/PaceDurationCurve';
 import {
   DISTRIBUTION_LABELS,
@@ -64,7 +65,8 @@ function LoadFocusWindows({ focus }: { focus: LoadFocusResponseDto }) {
       <div className="py-2 text-slate-500 dark:text-slate-400">
         <p className="text-lg">No zoned running in the last 28 days</p>
         <p className="mt-1 text-sm">
-          Record runs with heart rate or pace, and set your LTHR or threshold pace in{' '}
+          Record runs with heart rate or pace, and set your <Term id="lthr" /> or{' '}
+          <Term id="threshold-pace">threshold pace</Term> in{' '}
           <Link
             to="/settings"
             className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
@@ -117,9 +119,11 @@ function FocusWindow({
           {title}
         </h3>
         {window.distribution ? (
-          <span className="rounded-full bg-blue-100 dark:bg-blue-900 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-200">
-            {DISTRIBUTION_LABELS[window.distribution]}
-          </span>
+          <Term id="intensity-distribution">
+            <span className="rounded-full bg-blue-100 dark:bg-blue-900 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-200">
+              {DISTRIBUTION_LABELS[window.distribution]}
+            </span>
+          </Term>
         ) : (
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {zoned === 0

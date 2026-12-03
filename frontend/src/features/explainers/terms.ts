@@ -31,6 +31,7 @@ export const TERM_IDS = [
   'correction-factor',
   'marathon-shape',
   'seiler-zone',
+  'intensity-distribution',
   'stamina',
 ] as const;
 
@@ -226,6 +227,14 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Seiler zone',
     definition:
       'One of three effort bands: zone 1 is easy, zone 2 is between your two thresholds, zone 3 is above the second.',
+  },
+  // Intensity Distribution: Threshold-heavy if zone 2 >= zone 1, else Polarized if zone 3 > zone 2, else
+  // Pyramidal; compares the zones with each other, not with their target corridors.
+  'intensity-distribution': {
+    id: 'intensity-distribution',
+    label: 'Intensity Distribution',
+    definition:
+      'Threshold-heavy: zone 2 at least matches zone 1. Otherwise Polarized: more zone 3 than zone 2. Otherwise Pyramidal. It ignores the targets.',
   },
   // Stamina: the share of D′ left at each moment of a Run.
   stamina: {

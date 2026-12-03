@@ -200,12 +200,12 @@ const callsTo = (fetchMock: ReturnType<typeof stubDashboardApi>, url: string) =>
 function renderApp(path: string, user: UserResponseDto, queryClient = newQueryClient()) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter({ queryClient, auth: { user, isLoading: false } }, history);
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { history, router, queryClient };
+  return { history, router, queryClient, unmount };
 }
 
 function newQueryClient() {
@@ -321,8 +321,10 @@ describe('Dashboard', () => {
     const queryClient = newQueryClient();
     const first = renderApp('/dashboard', runner, queryClient);
     await screen.findByRole('link', { name: 'Fast 5k Race' });
+    // Unmount rather than empty the body: a Term's description lives in a portal on the body, and React
+    // cannot remove a node that is already gone.
+    first.unmount();
     first.router.history.destroy();
-    document.body.innerHTML = '';
 
     renderApp(
       '/dashboard',
@@ -383,7 +385,9 @@ describe('Dashboard', () => {
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     const week = await within(panel).findByRole('article', { name: 'Last 7 days' });
-    expect(within(week).getByText('Polarized')).toBeInTheDocument();
+    expect(within(week).getByRole('button', { name: 'Polarized' })).toHaveAccessibleDescription(
+      /Intensity Distribution: Threshold-heavy: zone 2 at least matches zone 1/,
+    );
     expect(within(week).getByText('80%')).toHaveClass('text-emerald-700');
     expect(within(week).getByText('4%')).toHaveClass('text-emerald-700');
     expect(within(week).getByText('16%')).toHaveClass('text-emerald-700');
@@ -410,6 +414,10 @@ describe('Dashboard', () => {
       'href',
       '/settings',
     );
+    expect(within(panel).getByRole('button', { name: 'LTHR' })).toHaveAccessibleDescription(
+      /Lactate threshold heart rate/,
+    );
+    expect(within(panel).getByRole('button', { name: 'threshold pace' })).toBeInTheDocument();
   });
 
   it('leaves a window with under an hour of zoned time unlabelled', async () => {
@@ -440,9 +448,15 @@ describe('Dashboard', () => {
     await user.click(toggle);
 
     expect(within(panel).getByRole('heading', { name: 'What to do with it' })).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'LTHR' })).toHaveAccessibleDescription(
-      /Lactate threshold heart rate/,
-    );
+    // The empty state and the explanation's "What it needs" each name LTHR.
+    for (const lthr of within(panel).getAllByRole('button', { name: 'LTHR' })) {
+      expect(lthr).toHaveAccessibleDescription(/Lactate threshold heart rate/);
+    }
+    expect(
+      within(panel).getByText(
+        'The pill names your mix. Polarized, more zone 3 than zone 2, is the aim.',
+      ),
+    ).toBeInTheDocument();
     sessionStorage.clear();
   });
 

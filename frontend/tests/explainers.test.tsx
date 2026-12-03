@@ -333,6 +333,7 @@ describe('term registry', () => {
         'Effective VO2max',
         'Marathon Shape',
         'Seiler zone',
+        'Intensity Distribution',
         'Stamina',
       ]),
     );
