@@ -15,6 +15,7 @@ const fakeUplot = vi.hoisted(() => {
   interface FakeOptions {
     scales: { x: { distr: number; log: number; time: boolean; range: () => number[] } };
     axes: Array<{
+      label?: string;
       splits?: () => number[];
       filter?: (u: FakeUplot, splits: number[]) => (number | null)[];
       values: (u: FakeUplot, ticks: number[]) => string[];
@@ -137,6 +138,17 @@ describe('Pace-Duration Curve uPlot adapter', () => {
     ]);
     expect(chart('power').plot.opts.axes[1]!.values(fakeUplot.instances[1]!, [300])).toEqual([
       '300 W',
+    ]);
+  });
+
+  it('titles the axes in words: higher is faster, and the duration axis is a log scale', () => {
+    expect(chart('pace').plot.opts.axes.map((a) => a.label)).toEqual([
+      'Effort length (log scale)',
+      'Pace (higher is faster)',
+    ]);
+    expect(chart('power').plot.opts.axes.map((a) => a.label)).toEqual([
+      'Effort length (log scale)',
+      'Power (W)',
     ]);
   });
 

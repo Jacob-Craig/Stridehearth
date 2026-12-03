@@ -11,6 +11,7 @@ import type {
   PeakEffortsResponseDto,
   UserResponseDto,
 } from '../src/api/generated/types.gen';
+import { EXPLAINERS } from '../src/features/explainers/registry';
 import { createAppRouter } from '../src/router';
 import { stubColourScheme } from './support/colourScheme';
 import { paceDurationCharts } from './support/fakePaceDurationChart';
@@ -152,6 +153,7 @@ describe('Pace-Duration Curve', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
     paceDurationCharts.reset();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -205,7 +207,12 @@ describe('Pace-Duration Curve', () => {
     const { data } = paceDurationCharts.live()[0]!.options;
     expect(data.recent[0]).toBe(350);
     expect(data.allTime[0]).toBe(380);
-    expect(within(section).getByText('CP 300 W · W′ 20.0 kJ')).toBeInTheDocument();
+    const legend = within(section).getByRole('list', { name: 'Legend' });
+    expect(within(legend).getAllByRole('listitem').at(-1)).toHaveTextContent(
+      'CP 300 W · W′ 20.0 kJ',
+    );
+    expect(within(legend).getByRole('button', { name: 'CP' })).toBeInTheDocument();
+    expect(within(legend).getByRole('button', { name: 'W′' })).toBeInTheDocument();
     expect(within(section).queryByText(/^CS /)).not.toBeInTheDocument();
     expect(within(section).getByRole('cell', { name: /380 W/ })).toBeInTheDocument();
   });
@@ -253,14 +260,19 @@ describe('Pace-Duration Curve', () => {
     const section = await pdcSection();
     await waitFor(() => expect(paceDurationCharts.live()).toHaveLength(1));
     expect(paceDurationCharts.live()[0]!.options.data.model.every((v) => v === null)).toBe(true);
-    expect(
-      within(section).getByText(
-        'No Critical Speed model yet: it needs 3 Peak Efforts between 2 and 20 min in the last 90 days.',
-      ),
-    ).toBeInTheDocument();
+    const reason = within(section).getByText(/^No Critical Speed model yet: it needs a Run of 5/);
+    expect(reason).toHaveTextContent(
+      'No Critical Speed model yet: it needs a Run of 5 minutes or more, with speed data, in the last 90 days. Import runs',
+    );
+    expect(within(reason).getByRole('link', { name: 'Import runs' })).toHaveAttribute(
+      'href',
+      '/activities/import',
+    );
+    // The reason is said once, as the insight, not again above the chart.
+    expect(within(section).getAllByText(/No Critical Speed model yet/)).toHaveLength(1);
   });
 
-  it('says the recent efforts do not fit a model, not that more are needed, for a poor fit', async () => {
+  it('says the recent efforts do not fit a model, and what fixes it, for a poor fit', async () => {
     stubApi(
       peakEfforts(PACE_PEAKS),
       criticalSpeed({ ...NO_MODEL, status: 'POOR_FIT', pointCount: 4, rSquared: 0.6 }),
@@ -269,11 +281,92 @@ describe('Pace-Duration Curve', () => {
 
     const section = await pdcSection();
     expect(
+      await within(section).findByText(/don’t fit one well\. Add a few all-out 3–10 minute/),
+    ).toBeInTheDocument();
+    expect(within(section).queryByText(/it needs a Run/)).not.toBeInTheDocument();
+  });
+
+  it('interprets the model in the insight, with no link to import', async () => {
+    stubApi(peakEfforts(PACE_PEAKS), criticalSpeed(model(4.0, 240)));
+    renderDashboard();
+
+    const section = await pdcSection();
+    expect(
       await within(section).findByText(
-        'No Critical Speed model yet: your recent Peak Efforts between 2 and 20 min do not fit one, for example because some were not all-out.',
+        'Critical Speed 04:10 /km: roughly your pace for a 30-minute race.',
       ),
     ).toBeInTheDocument();
-    expect(within(section).queryByText(/it needs 3/)).not.toBeInTheDocument();
+    expect(within(section).queryByRole('link', { name: 'Import runs' })).not.toBeInTheDocument();
+  });
+
+  it('says when the model cannot be loaded, in place of the insight', async () => {
+    stubApi(peakEfforts(PACE_PEAKS), 500);
+    renderDashboard();
+
+    const section = await pdcSection();
+    expect(
+      await within(section).findByText('Your Critical Speed model could not be loaded.'),
+    ).toBeInTheDocument();
+  });
+
+  it('explains itself behind a closed "How to read this", and lists in the Guide', async () => {
+    stubApi(peakEfforts(PACE_PEAKS), criticalSpeed(model(4.0, 240)));
+    renderDashboard();
+
+    const section = await pdcSection();
+    expect(
+      within(section).getByText(
+        'Your fastest average pace for every effort length, from 5 seconds to an hour.',
+      ),
+    ).toBeInTheDocument();
+    const toggle = within(section).getByRole('button', { name: 'How to read this' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(section).getByText(/Higher is faster/)).toBeInTheDocument();
+    expect(
+      within(section).getByRole('button', { name: 'Critical Speed (CS)' }),
+    ).toBeInTheDocument();
+    expect(EXPLAINERS.map((e) => e.id)).toContain('pace-duration');
+  });
+
+  it('states what each axis means for screen readers', async () => {
+    stubApi(peakEfforts(PACE_PEAKS));
+    renderDashboard();
+
+    const section = await pdcSection();
+    expect(
+      within(section).getByText(
+        'Vertical axis: Pace (higher is faster). Horizontal axis: Effort length (log scale).',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('swaps the explanation to Critical Power and W′ in power mode', async () => {
+    stubApi(
+      peakEfforts(PACE_PEAKS, { TWO_MINUTES: { recent: effort(7, 350), allTime: effort(8, 380) } }),
+      criticalSpeed(model(4.0, 240), model(300, 20_000)),
+    );
+    renderDashboard();
+
+    const section = await pdcSection();
+    fireEvent.click(within(section).getByRole('button', { name: 'How to read this' }));
+    fireEvent.click(await within(section).findByRole('button', { name: 'Power' }));
+
+    expect(
+      await within(section).findByText(
+        'Your highest average running power for every effort length, from 5 seconds to an hour.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Critical Power 300 W: roughly your power for a 30-minute race.'),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByRole('button', { name: 'Critical Power (CP)' }),
+    ).toBeInTheDocument();
+    expect(within(section).queryByText(/Higher is faster/)).not.toBeInTheDocument();
   });
 
   it('says the recent power efforts do not fit a Critical Power model, in power mode', async () => {
@@ -291,9 +384,7 @@ describe('Pace-Duration Curve', () => {
     const section = await pdcSection();
     fireEvent.click(await within(section).findByRole('button', { name: 'Power' }));
     expect(
-      await within(section).findByText(
-        'No Critical Power model yet: your recent power Peak Efforts between 2 and 20 min do not fit one, for example because some were not all-out.',
-      ),
+      await within(section).findByText(/^No Critical Power model yet: your 2–20 minute bests/),
     ).toBeInTheDocument();
   });
 

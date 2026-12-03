@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { match } from 'ts-pattern';
 import type {
   CriticalSpeedFitDto,
@@ -12,14 +12,19 @@ import { useColorScheme } from '../../lib/colorScheme';
 import { MISSING } from '../../lib/format';
 import { parseApiError } from '../../utils/error';
 import { loadPaceDurationChart } from '../charts/lazyCharts';
+import { ChartExplainer } from '../explainers/ChartExplainer';
+import { TermText } from '../explainers/Term';
 import { type MountedRenderer, useLazyRenderer } from '../telemetry/useLazyRenderer';
 import type { PaceDurationChartHandle } from './paceDurationChart';
+import { PACE_DURATION_EXPLAINERS } from './paceDurationExplainer';
+import { paceDurationInsight } from './paceDurationInsight';
 import {
   alignedPdcData,
   durationTickLabel,
   formatModelLegend,
   formatPdcValue,
   modelCurve,
+  PDC_AXIS_TITLES,
   PDC_PALETTE,
   PDC_PLOT_HEIGHT_PX,
   type PdcMode,
@@ -57,36 +62,55 @@ export function PaceDurationCurve({ peakEfforts, criticalSpeed }: PaceDurationCu
   const hasPower = (peaks?.power.length ?? 0) > 0;
   const mode = hasPower ? chosenMode : 'pace';
 
+  const fit =
+    criticalSpeed.status === 'success'
+      ? mode === 'pace'
+        ? criticalSpeed.data.pace
+        : criticalSpeed.data.power
+      : null;
+
   return (
     <section
       aria-labelledby={HEADING_ID}
       className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id={HEADING_ID} className="text-lg font-bold">
-          Pace-Duration Curve
-        </h2>
-        {hasPower && (
-          <fieldset className="flex gap-1 text-sm font-medium">
-            <legend className="sr-only">Metric</legend>
-            {MODES.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={mode === option.id}
-                onClick={() => setMode(option.id)}
-                className={`rounded-md px-3 py-1 ring-1 transition-colors ${
-                  mode === option.id
-                    ? 'bg-blue-600 text-white ring-blue-600'
-                    : 'text-slate-600 ring-slate-300 hover:bg-slate-100 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </fieldset>
-        )}
-      </div>
+      <ChartExplainer
+        explainer={PACE_DURATION_EXPLAINERS[mode]}
+        headingId={HEADING_ID}
+        guideLink
+        insight={
+          peaks && (
+            <PaceDurationInsightLine
+              peaks={peaks}
+              criticalSpeed={criticalSpeed}
+              fit={fit}
+              mode={mode}
+            />
+          )
+        }
+        actions={
+          hasPower && (
+            <fieldset className="flex gap-1 text-sm font-medium">
+              <legend className="sr-only">Metric</legend>
+              {MODES.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={mode === option.id}
+                  onClick={() => setMode(option.id)}
+                  className={`rounded-md px-3 py-1 ring-1 transition-colors ${
+                    mode === option.id
+                      ? 'bg-blue-600 text-white ring-blue-600'
+                      : 'text-slate-600 ring-slate-300 hover:bg-slate-100 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </fieldset>
+          )
+        }
+      />
       {match(peakEfforts)
         .with({ status: 'pending' }, () => (
           <p className="py-2 text-slate-500 dark:text-slate-400">Loading…</p>
@@ -97,7 +121,7 @@ export function PaceDurationCurve({ peakEfforts, criticalSpeed }: PaceDurationCu
           </ErrorAlert>
         ))
         .with({ status: 'success' }, ({ data }) => (
-          <PaceDurationBody peaks={data} criticalSpeed={criticalSpeed} mode={mode} />
+          <PaceDurationBody peaks={data} fit={fit} mode={mode} />
         ))
         .exhaustive()}
     </section>
@@ -106,22 +130,16 @@ export function PaceDurationCurve({ peakEfforts, criticalSpeed }: PaceDurationCu
 
 function PaceDurationBody({
   peaks,
-  criticalSpeed,
+  fit,
   mode,
 }: {
   peaks: PeakEffortsResponseDto;
-  criticalSpeed: QueryState<CriticalSpeedResponseDto>;
+  fit: CriticalSpeedFitDto | null;
   mode: PdcMode;
 }) {
   const theme = useColorScheme();
   const slots = mode === 'pace' ? peaks.pace : peaks.power;
   const curves = useMemo(() => peakCurves(slots), [slots]);
-  const fit =
-    criticalSpeed.status === 'success'
-      ? mode === 'pace'
-        ? criticalSpeed.data.pace
-        : criticalSpeed.data.power
-      : null;
   const model = useMemo(() => modelCurve(fit), [fit]);
 
   if (curves.allTime.length === 0) {
@@ -137,7 +155,6 @@ function PaceDurationBody({
 
   const windowLabel = `${peaks.windowDays} days`;
   const legend = formatModelLegend(mode, fit);
-  const modelName = mode === 'pace' ? 'Critical Speed' : 'Critical Power';
   const swatch = PDC_PALETTE[theme];
   return (
     <>
@@ -147,35 +164,62 @@ function PaceDurationBody({
       >
         <LegendItem color={swatch.recent} label={windowLabel} />
         <LegendItem color={swatch.allTime} label="All-Time" />
-        {legend && <LegendItem color={swatch.model} label={legend} dashed />}
+        {legend && <LegendItem color={swatch.model} label={<TermText text={legend} />} dashed />}
       </ul>
-      {!legend && criticalSpeed.status !== 'pending' && (
-        <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">
-          {criticalSpeed.status === 'error'
-            ? `Your ${modelName} model could not be loaded.`
-            : noModelReason(modelName, mode, fit, peaks.windowDays)}
-        </p>
-      )}
       <PaceDurationFigure curves={curves} model={model} mode={mode} windowLabel={windowLabel} />
     </>
   );
 }
 
-/** Why there is no model: too few Peak Efforts, or efforts that do not fit one (often because they were sub-maximal). */
-function noModelReason(
-  modelName: string,
-  mode: PdcMode,
-  fit: CriticalSpeedFitDto | null,
-  windowDays: number,
-): string {
-  const efforts = `${mode === 'power' ? 'power ' : ''}Peak Efforts between 2 and 20 min`;
-  if (fit && (fit.status === 'POOR_FIT' || fit.status === 'NON_PHYSICAL')) {
-    return `No ${modelName} model yet: your recent ${efforts} do not fit one, for example because some were not all-out.`;
+/**
+ * The insight (L2): what the athlete's model means, or why there is none and a link to the Runs that fix it.
+ * Nothing while the model loads; a failed model says so here, where its reason would be.
+ */
+function PaceDurationInsightLine({
+  peaks,
+  criticalSpeed,
+  fit,
+  mode,
+}: {
+  peaks: PeakEffortsResponseDto;
+  criticalSpeed: QueryState<CriticalSpeedResponseDto>;
+  fit: CriticalSpeedFitDto | null;
+  mode: PdcMode;
+}) {
+  if (criticalSpeed.status === 'error') {
+    return (
+      <>Your {mode === 'pace' ? 'Critical Speed' : 'Critical Power'} model could not be loaded.</>
+    );
   }
-  return `No ${modelName} model yet: it needs 3 ${efforts} in the last ${windowDays} days.`;
+  const insight = paceDurationInsight(peaks, fit, mode);
+  if (!insight) return null;
+  return (
+    <>
+      {insight.text}
+      {insight.needsEfforts && (
+        <>
+          {' '}
+          <Link
+            to="/activities/import"
+            className="text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            Import runs
+          </Link>
+        </>
+      )}
+    </>
+  );
 }
 
-function LegendItem({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+function LegendItem({
+  color,
+  label,
+  dashed,
+}: {
+  color: string;
+  label: ReactNode;
+  dashed?: boolean;
+}) {
   return (
     <li className="flex items-center gap-2">
       <span
@@ -257,6 +301,9 @@ function PaceDurationFigure({
       </div>
       {/* A table ignores sr-only's 1 px width and widens the page on phones, so a div hides it. */}
       <div className="sr-only">
+        <p>
+          Vertical axis: {PDC_AXIS_TITLES[mode].y}. Horizontal axis: {PDC_AXIS_TITLES[mode].x}.
+        </p>
         <table>
           <caption>Pace-Duration Curve peaks</caption>
           <thead>

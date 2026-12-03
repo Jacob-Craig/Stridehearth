@@ -14,6 +14,7 @@ import {
   durationTickLabel,
   formatPdcValue,
   nearestPeak,
+  PDC_AXIS_TITLES,
   PDC_MAX_SECONDS,
   PDC_MIN_SECONDS,
   PDC_PALETTE,
@@ -25,6 +26,9 @@ import {
 
 /** The card behind the chart (Tailwind white / slate-900), to draw the All-Time points hollow. */
 const CARD_BACKGROUND: Record<ColorScheme, string> = { light: '#ffffff', dark: '#0f172a' };
+
+/** Room, in CSS pixels, for each axis title: less than uPlot's default 30, so the plot keeps its size. */
+const AXIS_TITLE_SIZE_PX = 20;
 
 /** How near, in CSS pixels, a click must land to a peak to open its Activity. */
 const CLICK_RADIUS_PX = 16;
@@ -98,10 +102,15 @@ export function createPaceDurationChart(
           // Keep every Benchmark Duration: uPlot's default log10 filter would blank all but its 1-2-5 ticks.
           filter: (_u: uPlot, splits: number[]) => splits,
           values: (_u, ticks) => ticks.map(durationTickLabel),
+          // Drawn on the canvas for sighted athletes; the card states the same titles for screen readers.
+          label: PDC_AXIS_TITLES[mode].x,
+          labelSize: AXIS_TITLE_SIZE_PX,
         },
         {
           ...axis,
           size: mode === 'pace' ? 80 : 60,
+          label: PDC_AXIS_TITLES[mode].y,
+          labelSize: AXIS_TITLE_SIZE_PX,
           values: (_u, ticks) => ticks.map((tick) => formatPdcValue(mode, tick)),
         },
       ],
