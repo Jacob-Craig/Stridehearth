@@ -145,10 +145,14 @@ describe('Settings', () => {
     stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
     renderAt('/settings', runner);
 
-    expect(await screen.findByText(/no thresholds recorded yet/i)).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Thresholds' });
+    expect(within(card).getAllByText(/^not set: unlocks/i)).toHaveLength(5);
     const zones = screen.getByRole('region', { name: 'Zones' });
-    expect(zones).toHaveTextContent(/heart-rate zones need your lthr \(lactate-threshold/i);
-    expect(zones).toHaveTextContent(/pace zones need your threshold pace\. how to measure/i);
+    expect(zones).toHaveTextContent(
+      /heart-rate zones need your lthr \(lactate-threshold heart rate\)\. how to measure: run 30 minutes/i,
+    );
+    expect(zones).toHaveTextContent(/pace zones need your threshold pace\./i);
+    expect(zones).not.toHaveTextContent(/seiler zones group/i);
     expect(screen.queryByRole('region', { name: /suggested updates/i })).not.toBeInTheDocument();
   });
 
@@ -427,9 +431,7 @@ describe('Settings explains Thresholds and Zones', () => {
       expect(within(card).getByRole('button', { name })).toHaveAccessibleDescription();
     }
     expect(within(card).getByText('170 bpm')).toBeInTheDocument();
-    expect(within(card).getAllByText(/not set: unlocks your vo2max, race prognosis/i)).toHaveLength(
-      2,
-    );
+    expect(within(card).getAllByText(/not set: unlocks vo2max, race prognosis/i)).toHaveLength(2);
     expect(within(card).getByText(/not set: unlocks power training load/i)).toBeInTheDocument();
     expect(within(card).queryByText(/not set: unlocks heart-rate zones/i)).not.toBeInTheDocument();
   });
@@ -496,17 +498,9 @@ describe('Settings explains Thresholds and Zones', () => {
     renderAt('/settings', runner);
 
     const hrZones = await screen.findByRole('table', { name: /heart-rate zones/i });
-    const purposes = within(hrZones)
-      .getAllByRole('row')
-      .slice(1)
-      .map((row) => within(row).getAllByRole('cell')[2]?.textContent);
-    expect(purposes).toEqual([
-      'Recovery',
-      'Aerobic endurance',
-      'Tempo',
-      'Just below threshold',
-      'Hard intervals',
-    ]);
+    expect(hrZones).toHaveAccessibleDescription(
+      /^Z1 recovery · Z2 aerobic endurance \(most easy running\) · Z3 tempo · Z4 just below threshold · Z5 hard intervals\./,
+    );
     expect(within(hrZones).getByRole('button', { name: 'Seiler zone' })).toBeInTheDocument();
     expect(
       screen.getByText(

@@ -30,7 +30,7 @@ export const THRESHOLD_GUIDE: Readonly<Record<ThresholdKind, ThresholdGuide>> = 
     whatItIs: 'The highest heart rate you can reach.',
     howToMeasure:
       'The highest reading at the end of a hard race or uphill repeats. Age formulas are often wrong by 10 or more bpm.',
-    unlocks: ['your VO2max', 'Race Prognosis', 'heart-rate Training Load'],
+    unlocks: ['VO2max', 'Race Prognosis', 'heart-rate Training Load'],
     together: 'RESTING_HR',
   },
   RESTING_HR: {
@@ -39,10 +39,11 @@ export const THRESHOLD_GUIDE: Readonly<Record<ThresholdKind, ThresholdGuide>> = 
     whatItIs: 'Your heart rate fully at rest.',
     howToMeasure:
       'Lie still when you wake, before getting up, and read your heart rate. Average a few mornings.',
-    unlocks: ['your VO2max', 'Race Prognosis', 'heart-rate Training Load'],
+    unlocks: ['VO2max', 'Race Prognosis', 'heart-rate Training Load'],
     together: 'MAX_HR',
   },
-  // Heart-rate Zones are percentages of LTHR. HRSS takes LTHR as 85% of heart-rate reserve without one.
+  // Heart-rate Zones are percentages of LTHR. HRSS does not need it (it takes LTHR as 85% of heart-rate
+  // reserve without one), so only the explainer's L3 says LTHR makes heart-rate Training Load more exact.
   LTHR: {
     label: 'LTHR',
     termId: 'lthr',
@@ -50,11 +51,7 @@ export const THRESHOLD_GUIDE: Readonly<Record<ThresholdKind, ThresholdGuide>> = 
       'Lactate-threshold heart rate: the highest heart rate you can hold for about an hour.',
     howToMeasure:
       'Run 30 minutes alone, as hard as you can evenly. Your average heart rate over the last 20 minutes is close to your LTHR.',
-    unlocks: [
-      'heart-rate Zones',
-      'Load Focus by heart rate',
-      'a more exact heart-rate Training Load',
-    ],
+    unlocks: ['heart-rate Zones', 'Load Focus by heart rate'],
   },
   // Pace Zones are percentages of threshold pace; rTSS needs it; Critical Speed proposes it.
   THRESHOLD_PACE: {
@@ -94,8 +91,7 @@ export function unsetText(kind: ThresholdKind): string {
 export const thresholdsExplainer: Explainer = {
   id: 'thresholds',
   title: 'Thresholds',
-  subtitle:
-    'The values about your body that your Zones, Training Load and VO2max are measured against.',
+  subtitle: 'What your Zones, Training Load and VO2max are measured against.',
   whatItShows: (
     <p>
       Five values about your body: three heart rates in bpm, a pace per km and a running power in
@@ -133,11 +129,14 @@ export const thresholdsExplainer: Explainer = {
   terms: ['max-hr', 'resting-hr', 'lthr', 'threshold-pace', 'cp'],
 };
 
-/** What each of Friel's five Zones is for, Z1 first. */
+/**
+ * What each of Friel's five running Zones is for, Z1 first. Friel names them recovery, aerobic, tempo,
+ * sub-threshold and above threshold; Z4 ends at LTHR or threshold pace, so it is "just below threshold".
+ */
 export const ZONE_PURPOSES: readonly string[] = [
-  'Recovery',
-  'Aerobic endurance',
-  'Tempo',
-  'Just below threshold',
-  'Hard intervals',
+  'recovery',
+  'aerobic endurance (most easy running)',
+  'tempo',
+  'just below threshold',
+  'hard intervals',
 ];

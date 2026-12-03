@@ -148,10 +148,14 @@ export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps
           <h2 id="zones-heading" className="text-lg font-semibold">
             Zones
           </h2>
-          <p className={hintClass}>
-            Most easy running belongs in Z2. Seiler zones group the five into easy (1), threshold
-            (2) and hard (3); Polarized Load Focus uses them.
-          </p>
+          {(thresholds.heartRateZones !== null || thresholds.paceZones !== null) && (
+            // One caption for both tables, not a column, so the ranges keep their width on a phone.
+            <p id="zone-purposes" className={hintClass}>
+              {ZONE_PURPOSES.map((purpose, i) => `Z${i + 1} ${purpose}`).join(' · ')}. Seiler zones
+              group the five into easy (1), threshold (2) and hard (3); Polarized Load Focus uses
+              them.
+            </p>
+          )}
         </div>
         <div className="grid gap-6 lg:grid-cols-2">
           <HeartRateZones zones={thresholds.heartRateZones} onAdd={() => startEntry('LTHR')} />
@@ -183,9 +187,9 @@ function SuggestedUpdates({
         Suggested updates
       </h2>
       <p className="text-sm text-slate-700 dark:text-slate-300">
-        Suggested from your recent hard efforts (<Term id="cs">Critical Speed</Term> or{' '}
-        <Term id="cp">Power</Term>). Accept to use it from that date; dismiss and we won’t suggest a
-        value within 3% of it again.
+        Suggested from your recent hard efforts, by your <Term id="cs">Critical Speed</Term> or{' '}
+        <Term id="cp">Critical Power</Term>. Accept to use it from that date; dismiss and we won’t
+        suggest a value within 3% of it again.
       </p>
       {failure && <ErrorAlert>{parseApiError(failure).generalError}</ErrorAlert>}
       <ul className="divide-y divide-blue-200 dark:divide-blue-900">
@@ -247,22 +251,18 @@ function CurrentThresholds({
   return (
     <section aria-labelledby="thresholds-heading" className={cardClass}>
       <ChartExplainer explainer={thresholdsExplainer} headingId="thresholds-heading" />
-      {thresholds.entries.length === 0 && (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          No Thresholds recorded yet. Add your LTHR or threshold pace to see your Zones.
-        </p>
-      )}
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+      {/* One row per Threshold, so an unset one's "unlocks" line has the card's width to wrap in. */}
+      <dl className="grid grid-cols-[6.75rem_1fr] gap-x-3 gap-y-1.5 text-sm">
         {values.map(([kind, value]) => (
-          <div key={kind}>
+          <div key={kind} className="contents">
             <dt className="text-slate-500 dark:text-slate-400">
               <Term id={THRESHOLD_GUIDE[kind].termId}>{KIND_LABELS[kind]}</Term>
             </dt>
             <dd className="font-medium tabular-nums">
               {value === null ? (
                 <>
-                  —
-                  <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
+                  —{' '}
+                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                     {unsetText(kind)}
                   </span>
                 </>
@@ -463,25 +463,26 @@ function TimeZoneSetting({
   );
 }
 
-/** Why a Zones table is empty, how to measure the Threshold it needs, and a button to record it. */
+/**
+ * Why a Zones table is empty and a button that starts an entry for the Threshold it needs, whose measuring
+ * hint then shows under Value.
+ */
 function ZonesEmptyState({
-  kind,
   children,
+  action,
   onAdd,
 }: {
-  readonly kind: 'LTHR' | 'THRESHOLD_PACE';
   readonly children: ReactNode;
+  readonly action: string;
   readonly onAdd: () => void;
 }) {
   return (
-    <div className="space-y-2">
-      <p className={hintClass}>
-        {children} How to measure: {THRESHOLD_GUIDE[kind].howToMeasure}
-      </p>
-      <button type="button" onClick={onAdd} className={`text-sm ${linkButtonClass}`}>
-        Add {kind === 'LTHR' ? 'LTHR' : 'threshold pace'}
+    <p className={hintClass}>
+      {children}{' '}
+      <button type="button" onClick={onAdd} className={linkButtonClass}>
+        {action}
       </button>
-    </div>
+    </p>
   );
 }
 
@@ -496,8 +497,9 @@ function HeartRateZones({
     <div className={cardClass}>
       <h3 className="font-semibold">Heart rate</h3>
       {zones === null ? (
-        <ZonesEmptyState kind="LTHR" onAdd={onAdd}>
-          Heart-rate Zones need your <Term id="lthr" /> (lactate-threshold heart rate).
+        <ZonesEmptyState action="Add LTHR" onAdd={onAdd}>
+          Heart-rate Zones need your <Term id="lthr" /> (lactate-threshold heart rate). How to
+          measure: {THRESHOLD_GUIDE.LTHR.howToMeasure}
         </ZonesEmptyState>
       ) : (
         <ZoneTable
@@ -524,7 +526,7 @@ function PaceZones({
     <div className={cardClass}>
       <h3 className="font-semibold">Pace</h3>
       {zones === null ? (
-        <ZonesEmptyState kind="THRESHOLD_PACE" onAdd={onAdd}>
+        <ZonesEmptyState action="Add threshold pace" onAdd={onAdd}>
           Pace Zones need your <Term id="threshold-pace">threshold pace</Term>.
         </ZonesEmptyState>
       ) : (
@@ -549,7 +551,7 @@ function ZoneTable({
   readonly rows: ReadonlyArray<{ zone: number; range: string; seilerZone: number }>;
 }) {
   return (
-    <table className={tableClass}>
+    <table className={tableClass} aria-describedby="zone-purposes">
       <caption className="sr-only">{caption}</caption>
       <thead className={theadClass}>
         <tr>
@@ -562,9 +564,6 @@ function ZoneTable({
           <th scope="col" className="px-3 py-2 font-medium">
             <Term id="seiler-zone" />
           </th>
-          <th scope="col" className="px-3 py-2 font-medium">
-            Purpose
-          </th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -575,7 +574,6 @@ function ZoneTable({
             </th>
             <td className="px-3 py-2 tabular-nums">{row.range}</td>
             <td className="px-3 py-2 tabular-nums">{row.seilerZone}</td>
-            <td className="px-3 py-2">{ZONE_PURPOSES[row.zone - 1]}</td>
           </tr>
         ))}
       </tbody>
