@@ -108,7 +108,7 @@ tasks.withType<Test> {
 // The Heatmap performance harness (#110) is tagged `performance`: `test` (and so `check`) leaves it out, and
 // `performanceTest` runs only it. Its ~300-Activity smoke version is an ordinary test and runs in `check`.
 tasks.named<Test>("test") {
-    useJUnitPlatform { excludeTags("performance") }
+    useJUnitPlatform { excludeTags("performance", "image") }
     // Spring's test context cache holds up to 32 contexts (each with its own bean definitions, Hikari pool and
     // containers), about 15 MB each: the suite fills it, which overran Gradle's default 512 MB test heap and OOMed the
     // job (#107). Raise the heap rather than split or evict contexts, which would re-pay their startup.
@@ -127,6 +127,18 @@ tasks.register<Test>("performanceTest") {
     testLogging.showStandardStreams = true
     outputs.upToDateWhen { false }
     shouldRunAfter(tasks.named("test"))
+}
+
+// The image-level backup test (#103) is tagged `image`: it runs the built release image's own pg_dump against PostGIS 18,
+// so it needs an image first. `docker build -t stridehearth:local . && ./gradlew imageTest -Pimage=stridehearth:local`.
+tasks.register<Test>("imageTest") {
+    group = "verification"
+    description = "Runs the built release image's pg_dump against a PostGIS 18 Testcontainer (-Pimage=<tag>; not part of check)"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("image") }
+    project.findProperty("image")?.let { systemProperty("stridehearth.image", it.toString()) }
+    outputs.upToDateWhen { false }
 }
 
 val installGitHooks =
