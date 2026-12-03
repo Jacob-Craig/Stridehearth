@@ -10,9 +10,10 @@ import java.awt.RenderingHints
 import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -32,10 +33,13 @@ import kotlin.math.min
  * Integer addition does not care about order, so the tile is byte-for-byte the tile drawn on one thread.
  *
  * - **Bounded.** By default a tile may use half the available processors ([defaultThreads]), so one busy tile leaves
- *   CPU for imports and the recompute worker. The pool has [threads] − 1 threads for the whole application, so concurrent tiles share them rather
- *   than each starting its own. Its queue is short and drops what does not fit; a helper that starts after its tile is
- *   done, or finds no free buffer, does nothing. The request's thread draws whatever the helpers do not, so a tile
- *   never waits for a helper to start, and no pool task ever waits on the pool.
+ *   CPU for imports and the recompute worker. [threads] is also the budget for every tile at once: request threads
+ *   drawing tiles and helpers together. A tile gets a helper only while fewer than [threads] threads are drawing and
+ *   a pool thread is idle to take it at once. Nothing queues, so under load each tile is drawn on its own request
+ *   thread, as before #122, and helpers never add threads on top of the requests already drawing.
+ * - **No waiting on the pool.** The request's thread draws whatever the helpers do not, and waits only for helpers
+ *   already drawing; a helper that starts after its tile is done, or finds no free buffer, does nothing. No pool
+ *   task ever waits on the pool.
  * - **Small tiles stay on one thread.** A tile gets one worker per [activitiesPerWorker] Activities, so it is drawn on
  *   several threads only from twice that.
  * - **Memory.** A helper's buffers (a canvas mask and its counts, about 1.5 MB) are reused across tiles, and there are
@@ -72,17 +76,23 @@ class TileDrawPool internal constructor(
                 helpers,
                 0,
                 TimeUnit.MILLISECONDS,
-                ArrayBlockingQueue(helpers * QUEUED_PER_THREAD),
+                // A helper is handed straight to an idle thread, or refused: it never waits behind another tile's.
+                SynchronousQueue(),
                 { task ->
                     Thread(task, "heatmap-draw-${count.incrementAndGet()}").apply { isDaemon = true }.also(poolThreads::add)
                 },
-                // A full queue drops the helper: the request's thread draws its share instead.
-                ThreadPoolExecutor.DiscardPolicy(),
+                ThreadPoolExecutor.AbortPolicy(),
             )
         }
 
     /** The ids of the pool's live threads; they start on first use, so a tile may start more. */
     internal fun poolThreadIds(): LongArray = poolThreads.filter { it.isAlive }.map { it.id }.toLongArray()
+
+    /** Threads drawing a tile now, request threads and helpers alike; helpers are added only below [threads]. */
+    private val drawing = AtomicInteger()
+
+    /** Helpers waiting for a pool thread; always 0, as a helper is handed only to an idle thread. */
+    internal fun queuedHelpers(): Int = executor?.queue?.size ?: 0
 
     /** Helpers' buffers not in use; at most [maxBuffers] are ever made. */
     private val freeBuffers = ConcurrentLinkedQueue<WorkerBuffer>()
@@ -98,9 +108,39 @@ class TileDrawPool internal constructor(
         width: Float,
         settings: RasterSettings,
     ): IntArray {
+        drawing.incrementAndGet()
+        try {
+            return drawn(routes, width, settings)
+        } finally {
+            drawing.decrementAndGet()
+        }
+    }
+
+    private fun drawn(
+        routes: List<TileRoute>,
+        width: Float,
+        settings: RasterSettings,
+    ): IntArray {
         val draw = TileDraw(routes, width, settings)
         val workers = min(threads, routes.size / activitiesPerWorker)
-        if (executor != null) repeat(workers - 1) { executor.execute { help(draw) } }
+        if (executor != null) {
+            for (helper in 1 until workers) {
+                if (!reserveThread()) break
+                try {
+                    executor.execute {
+                        try {
+                            help(draw)
+                        } finally {
+                            drawing.decrementAndGet()
+                        }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    // No pool thread is idle: the request's thread draws this share.
+                    drawing.decrementAndGet()
+                    break
+                }
+            }
+        }
 
         val counts = IntArray(DensityRaster.CANVAS * DensityRaster.CANVAS)
         val mask = BufferedImage(DensityRaster.CANVAS, DensityRaster.CANVAS, BufferedImage.TYPE_BYTE_GRAY)
@@ -114,6 +154,15 @@ class TileDrawPool internal constructor(
         }
         (drawError ?: draw.helperError)?.let { throw it }
         return counts
+    }
+
+    /** Counts one more thread drawing, if fewer than [threads] are. */
+    private fun reserveThread(): Boolean {
+        while (true) {
+            val now = drawing.get()
+            if (now >= threads) return false
+            if (drawing.compareAndSet(now, now + 1)) return true
+        }
     }
 
     private fun help(draw: TileDraw) {
@@ -296,9 +345,6 @@ class TileDrawPool internal constructor(
          * that cost at every zoom, while a tile under 512 Activities takes at most about 50 ms on one thread.
          */
         const val ACTIVITIES_PER_WORKER = 256
-
-        /** Helpers queued per pool thread before more are dropped; one waiting per thread is enough to keep it busy. */
-        private const val QUEUED_PER_THREAD = 2
 
         /** The default threads per tile: half the available processors, at least 1. */
         fun defaultThreads(): Int = max(1, Runtime.getRuntime().availableProcessors() / 2)
