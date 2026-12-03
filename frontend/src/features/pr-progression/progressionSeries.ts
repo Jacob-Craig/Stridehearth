@@ -3,6 +3,42 @@
  * and the step points it plots. Its date axis is labelled by `dateTickLabels` in `charts/dateAxis`.
  */
 import type { BenchmarkProgressionDto, PersonalRecordStepDto } from '../../api/generated/types.gen';
+import { formatDate, formatDuration } from '../../lib/format';
+
+/** The panel's sentence without records: the shortest Benchmark Distance is 400 m. */
+export const NO_RECORDS_INSIGHT = 'No records yet: import a Run of 400 m or more.';
+
+/**
+ * The panel's insight (L2): the most recent Personal Record of any Benchmark Distance and how much faster
+ * it was than the record before it. When one Run set several records, the longest distance is named.
+ */
+export function prProgressionInsight(progressions: readonly BenchmarkProgressionDto[]): string {
+  let latest:
+    | { progression: BenchmarkProgressionDto; index: number; startedMs: number }
+    | undefined;
+  for (const progression of progressions) {
+    const index = progression.records.length - 1;
+    const record = progression.records[index];
+    if (!record) continue;
+    const startedMs = Date.parse(record.activityStartedAt);
+    if (
+      !latest ||
+      startedMs > latest.startedMs ||
+      (startedMs === latest.startedMs &&
+        progression.distanceMeters > latest.progression.distanceMeters)
+    ) {
+      latest = { progression, index, startedMs };
+    }
+  }
+  if (!latest) return NO_RECORDS_INSIGHT;
+  const { progression, index } = latest;
+  const record = progression.records[index]!;
+  const previous = progression.records[index - 1];
+  const set = `${progression.benchmarkName}, ${formatDuration(record.elapsedTimeSeconds)} on ${formatDate(record.activityStartedAt)}`;
+  return previous
+    ? `Latest record: ${set} (−${formatDuration(previous.elapsedTimeSeconds - record.elapsedTimeSeconds)}).`
+    : `Latest record: ${set}, your first at that distance.`;
+}
 
 /** Height of the chart's canvas; the React card reserves the same slot. */
 export const PROGRESSION_PLOT_HEIGHT_PX = 220;
