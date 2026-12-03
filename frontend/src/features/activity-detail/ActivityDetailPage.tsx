@@ -20,8 +20,11 @@ import {
 } from '../../lib/format';
 import type { BenchmarkDistance } from '../../types/domain';
 import { parseApiError } from '../../utils/error';
+import { ChartExplainer } from '../explainers/ChartExplainer';
+import { Term } from '../explainers/Term';
 import { ActivityHistoryDialog } from './ActivityHistoryDialog';
 import { ActivityVisualization } from './ActivityVisualization';
+import { activityMetricsExplainer } from './activityMetricsExplainer';
 import { BestEffortsTable } from './BestEffortsTable';
 import { ConditionsMetrics } from './ConditionsMetrics';
 import { DecouplingBadge } from './DecouplingBadge';
@@ -162,53 +165,95 @@ export function ActivityDetailPage({ userId, activity, telemetry }: ActivityDeta
   );
 }
 
+/** A summary tile: its React key, its label (a `Term` for a derived metric) and its value. */
+type SummaryTile = readonly [key: string, label: ReactNode, value: ReactNode];
+
 /**
  * The summary tiles, five per row on wide screens: the recorded metrics, then a Run's derived
  * metrics (NGP, Efficiency Factor, Aerobic Decoupling, VO2max Estimate) when it has them, then the Training Load
  * once it has been computed (a value, or the reason there is none), then the lowest **Stamina** a
- * Run reached when it has a Stamina stream.
+ * Run reached when it has a Stamina stream. Each derived metric's label is a `Term`, and with any of them shown
+ * the "About these metrics" explainer follows the tiles.
  */
 function SummaryMetrics({ activity }: { activity: ActivityDetailDto }) {
   const { runMetrics, trainingLoad, trainingLoadUnavailableReason, minStaminaPct } = activity;
-  const metrics: ReadonlyArray<readonly [label: string, value: ReactNode]> = [
-    ['Distance', formatDistanceKm(activity.distance)],
-    ['Duration', formatDuration(activity.timeTakenSeconds)],
-    ['Avg Pace', formatPacePerKm(activity.averagePaceKmh)],
-    ['Avg Heart Rate', formatOptional(activity.averageHeartRate, 'bpm')],
-    ['Calories', formatOptional(activity.calories, 'kcal')],
+  const recorded: readonly SummaryTile[] = [
+    ['distance', 'Distance', formatDistanceKm(activity.distance)],
+    ['duration', 'Duration', formatDuration(activity.timeTakenSeconds)],
+    ['pace', 'Avg Pace', formatPacePerKm(activity.averagePaceKmh)],
+    ['heart-rate', 'Avg Heart Rate', formatOptional(activity.averageHeartRate, 'bpm')],
+    ['calories', 'Calories', formatOptional(activity.calories, 'kcal')],
+  ];
+  const derived: readonly SummaryTile[] = [
     ...(runMetrics
       ? ([
-          ['NGP', formatNgpPerKm(runMetrics.ngpMetersPerSecond)],
-          ['Efficiency Factor', formatEfficiencyFactor(runMetrics.efficiencyFactor)],
-          ['Aerobic Decoupling', <DecouplingBadge key="decoupling" runMetrics={runMetrics} />],
-          ['VO2max', <Vo2maxValue key="vo2max" runMetrics={runMetrics} />],
+          ['ngp', <Term key="ngp" id="ngp" />, formatNgpPerKm(runMetrics.ngpMetersPerSecond)],
+          [
+            'ef',
+            <Term key="ef" id="ef">
+              Efficiency Factor
+            </Term>,
+            formatEfficiencyFactor(runMetrics.efficiencyFactor),
+          ],
+          [
+            'decoupling',
+            <Term key="decoupling" id="aerobic-decoupling" />,
+            <DecouplingBadge key="decoupling" runMetrics={runMetrics} />,
+          ],
+          [
+            'vo2max',
+            <Term key="vo2max" id="vo2max" />,
+            <Vo2maxValue key="vo2max" runMetrics={runMetrics} />,
+          ],
         ] as const)
       : []),
     ...(trainingLoad || trainingLoadUnavailableReason
       ? ([
-          ['Training Load', <TrainingLoadValue key="training-load" activity={activity} />],
+          [
+            'training-load',
+            <Term key="training-load" id="training-load" />,
+            <TrainingLoadValue key="training-load" activity={activity} />,
+          ],
         ] as const)
       : []),
     ...(minStaminaPct != null
-      ? ([['Min Stamina', formatStaminaPercent(minStaminaPct)]] as const)
+      ? ([
+          [
+            'min-stamina',
+            <Term key="min-stamina" id="stamina">
+              Min Stamina
+            </Term>,
+            formatStaminaPercent(minStaminaPct),
+          ],
+        ] as const)
       : []),
   ];
   return (
-    <ul
-      aria-label="Summary metrics"
-      className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
-    >
-      {metrics.map(([label, value]) => (
-        <li
-          key={label}
-          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm"
-        >
-          <span className="block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {label}
-          </span>
-          <span className="mt-1 block text-xl font-bold tabular-nums">{value}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-4">
+      <ul
+        aria-label="Summary metrics"
+        className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
+      >
+        {[...recorded, ...derived].map(([key, label, value]) => (
+          <li
+            key={key}
+            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm"
+          >
+            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {label}
+            </span>
+            <span className="mt-1 block text-xl font-bold tabular-nums">{value}</span>
+          </li>
+        ))}
+      </ul>
+      {derived.length > 0 && (
+        <section aria-labelledby="activity-metrics-heading">
+          <ChartExplainer
+            explainer={activityMetricsExplainer}
+            headingId="activity-metrics-heading"
+          />
+        </section>
+      )}
+    </div>
   );
 }

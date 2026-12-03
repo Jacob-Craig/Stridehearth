@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
+import { Term } from '../explainers/Term';
+import type { TermId } from '../explainers/terms';
 
 export interface TableColumn {
   readonly label: string;
   /** Right-aligns the column, matching its {@link NumericCell}s. */
   readonly numeric?: boolean;
+  /** Makes the label a `Term` with this definition. */
+  readonly term?: TermId;
 }
 
 interface TableSectionProps {
@@ -42,13 +46,13 @@ export function TableSection({
         <table aria-labelledby={headingId} className="w-full text-sm">
           <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
             <tr>
-              {columns.map(({ label, numeric }) => (
+              {columns.map(({ label, numeric, term }) => (
                 <th
                   key={label}
                   scope="col"
                   className={numeric ? 'px-4 py-3 text-right' : 'px-4 py-3'}
                 >
-                  {label}
+                  {term ? <Term id={term}>{label}</Term> : label}
                 </th>
               ))}
             </tr>

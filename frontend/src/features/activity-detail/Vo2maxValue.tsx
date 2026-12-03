@@ -1,15 +1,14 @@
-import { Link } from '@tanstack/react-router';
 import type { RunMetricsDto } from '../../api/generated/types.gen';
-import { formatVo2max, formatVo2maxUnavailableReason, MISSING } from '../../lib/format';
+import { formatVo2max, MISSING } from '../../lib/format';
 import { Term } from '../explainers/Term';
+import { AbsenceNote, VO2MAX_ABSENCE } from './metricAbsence';
 
 const NOTE_CLASS = 'mt-1 block text-xs font-medium text-slate-500 dark:text-slate-400';
 
 /**
  * A Run's **VO2max Estimate** in ml/kg/min: the value times its day's **Correction Factor**, with the
  * uncorrected value in its `Term` popover; the uncorrected value, labelled, until the Correction Factor is known;
- * or a dash with the reason there is none, linking to the settings page when a heart-rate Threshold is
- * missing.
+ * or a dash with the reason there is none and its fix, which links to the page that makes it.
  */
 export function Vo2maxValue({
   runMetrics,
@@ -35,23 +34,21 @@ export function Vo2maxValue({
     return (
       <>
         {formatVo2max(raw)}
-        <span className={NOTE_CLASS}>Uncorrected</span>
+        <span className={NOTE_CLASS}>
+          <Term
+            id="correction-factor"
+            detail="It is not known yet for this day, so the estimate is shown as measured."
+          >
+            Uncorrected
+          </Term>
+        </span>
       </>
     );
   }
   return (
     <>
       {MISSING}
-      {reason === 'NO_HEART_RATE_THRESHOLDS' ? (
-        <Link
-          to="/settings"
-          className={`${NOTE_CLASS} underline hover:text-slate-700 dark:hover:text-slate-200`}
-        >
-          {formatVo2maxUnavailableReason(reason)}
-        </Link>
-      ) : (
-        reason && <span className={NOTE_CLASS}>{formatVo2maxUnavailableReason(reason)}</span>
-      )}
+      {reason && <AbsenceNote copy={VO2MAX_ABSENCE[reason]} />}
     </>
   );
 }

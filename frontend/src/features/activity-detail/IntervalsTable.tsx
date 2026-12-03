@@ -14,10 +14,10 @@ const COLUMNS: readonly TableColumn[] = [
   { label: 'Type' },
   { label: 'Distance', numeric: true },
   { label: 'Duration', numeric: true },
-  { label: 'Pace', numeric: true },
+  { label: 'Pace', numeric: true, term: 'gap' },
   { label: 'Avg HR', numeric: true },
   { label: 'Avg Power', numeric: true },
-  { label: 'Decoupling', numeric: true },
+  { label: 'Decoupling', numeric: true, term: 'aerobic-decoupling' },
 ];
 
 /**
@@ -33,7 +33,7 @@ export function IntervalsTable({
     <TableSection
       headingId="intervals-heading"
       title="Intervals"
-      description="Work and recovery found automatically from pace or power. Work is shaded on the charts."
+      description="Hard (work) and easy (recovery) stretches found from your pace or power; work is shaded on the charts."
       columns={COLUMNS}
       className="[content-visibility:auto] [contain-intrinsic-size:auto_320px]"
     >
