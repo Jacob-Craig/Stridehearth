@@ -184,6 +184,30 @@ class PreMigrationBackupTest {
     }
 
     @Test
+    fun `credentials in the URL's authority are used when neither the connection nor the query gives them`() {
+        val url = "jdbc:postgresql://auth%40user:p%3Ass@w@h:5432/db"
+
+        val fromAuthority = PgDumpDumper.libpqEnvironment(DatabaseConnection(url, null, null))
+        val fromQuery = PgDumpDumper.libpqEnvironment(DatabaseConnection("$url?user=q&password=qp", null, null))
+        val own = PgDumpDumper.libpqEnvironment(DatabaseConnection(url, "app", "secret"))
+
+        assertEquals(
+            mapOf("PGHOST" to "h", "PGPORT" to "5432", "PGDATABASE" to "db", "PGUSER" to "auth@user", "PGPASSWORD" to "p:ss@w"),
+            fromAuthority,
+        )
+        assertEquals("q" to "qp", fromQuery["PGUSER"] to fromQuery["PGPASSWORD"])
+        assertEquals("app" to "secret", own["PGUSER"] to own["PGPASSWORD"])
+    }
+
+    @Test
+    fun `a user with no password in the authority sets only the user`() {
+        val env = PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://bob@h/db", null, null))
+
+        assertEquals("bob", env["PGUSER"])
+        assertTrue("PGPASSWORD" !in env, env.toString())
+    }
+
+    @Test
     fun `ssl=true with the non-validating factory is require, not verify-full`() {
         val url = "jdbc:postgresql://h/db?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory"
 

@@ -183,6 +183,10 @@ class PgDumpDumper(
             val authority =
                 Regex("^(?:jdbc:)?postgres(?:ql)?://([^/?]*)").find(url)?.groupValues?.get(1)
                     ?: throw BackupFailedException("the JDBC URL is not a jdbc:postgresql:// URL.")
+            // `user:password@` (percent-encoded) may precede the hosts; a password may itself hold an unencoded `@`.
+            val userInfo = authority.substringBeforeLast('@', "")
+            val authorityUser = userInfo.substringBefore(':').takeIf { it.isNotEmpty() }?.let(::decode)
+            val authorityPassword = if (':' in userInfo) decode(userInfo.substringAfter(':')) else null
             // Several hosts may be listed (failover); the first is dumped.
             val first = authority.substringAfterLast('@').substringBefore(',')
             val (host, port) =
@@ -202,8 +206,8 @@ class PgDumpDumper(
                 if (host.isNotEmpty()) put("PGHOST", host)
                 if (port.isNotEmpty()) put("PGPORT", port)
                 if (database.isNotEmpty()) put("PGDATABASE", database)
-                (connection.username ?: params["user"])?.let { put("PGUSER", it) }
-                (connection.password ?: params["password"])?.let { put("PGPASSWORD", it) }
+                (connection.username ?: params["user"] ?: authorityUser)?.let { put("PGUSER", it) }
+                (connection.password ?: params["password"] ?: authorityPassword)?.let { put("PGPASSWORD", it) }
                 sslMode?.let { put("PGSSLMODE", it) }
                 params["sslrootcert"]?.let { put("PGSSLROOTCERT", it) }
                 params["sslcert"]?.let { put("PGSSLCERT", it) }
