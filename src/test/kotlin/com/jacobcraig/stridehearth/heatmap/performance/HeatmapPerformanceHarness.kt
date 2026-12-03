@@ -106,8 +106,9 @@ class HeatmapPerformanceHarness {
     /**
      * Whether the variants that claim to draw exactly what ships (the shipped settings, and the chunked mask sweep) do.
      * Variants share the shipped renderer's code and override only its settings, so this checks those overrides, not
-     * a copy. Pixels may differ by a step or two: a parallel scan returns rows in a varying order, and the
-     * density adds up in that order, so even the shipped renderer is not byte-for-byte repeatable.
+     * a copy. Until #122 pixels could differ by a step or two, as a parallel scan returns rows in a varying order and the
+     * density was added up in floating point in that order. It now adds up in whole coverage steps, so the order no
+     * longer matters; the tolerance stays for variants.
      */
     private fun sameLookVariantsMatchShipped(bench: HeatmapBench): Boolean {
         val tiles = HeatmapBench.ZOOMS.flatMap { bench.busiestTiles(it, 2) }
@@ -119,7 +120,7 @@ class HeatmapPerformanceHarness {
         // Every variant gets its row, even after one fails.
         val matches =
             listOf(RasterVariant.SHIPPED, CHUNKED_SWEEP).map { variant ->
-                val renderer = variant.renderer(bench.jdbcClient)
+                val renderer = variant.renderer(bench.jdbcClient, bench.drawPool)
                 val difference =
                     tiles.maxOf { tile ->
                         channelDifference(render(bench, bench.renderer, tile), render(bench, renderer, tile))
@@ -161,7 +162,8 @@ class HeatmapPerformanceHarness {
             "Each tile is rendered once here: there is no tile cache, so every render is cold for the renderer. PostgreSQL is " +
                 "not cold: its buffers and the OS cache are warm from seeding, so DB times are optimistic; the next section " +
                 "measures the busiest tiles with cold buffers. DB ms is wall time in statements; JVM CPU ms is the rendering " +
-                "thread's CPU time; DB CPU ms is PostgreSQL's CPU time from its container's cgroup, over the zoom's tiles, " +
+                "thread's CPU time and alloc MB its allocations, without the draw pool's helpers on busy tiles; " +
+                "DB CPU ms is PostgreSQL's CPU time from its container's cgroup, over the zoom's tiles, " +
                 "per tile. " +
                 "A spread of $SPREAD tiles per zoom: the busiest half and a random half of the tiles with routes. " +
                 "z3, z8 and z14 are the ticket's zooms; z6 and z10 are the first zooms of " +
@@ -259,7 +261,7 @@ class HeatmapPerformanceHarness {
         )
         listOf(3, 8, 13, 14).forEach { z ->
             val tile = bench.busiestTiles(z, 1).single()
-            val statements = bench.statementsFor(RasterVariant.SHIPPED.renderer(bench.jdbcClient), tile)
+            val statements = bench.statementsFor(RasterVariant.SHIPPED.renderer(bench.jdbcClient, bench.drawPool), tile)
             line()
             line("### z$z tile ${tile.x}/${tile.y} (${bench.activitiesThrough(tile)} Activities pass through it)")
             statements.forEach { statement ->
@@ -313,7 +315,7 @@ class HeatmapPerformanceHarness {
         line("|---|---|" + HeatmapBench.ZOOMS.joinToString("") { "---:|" } + "---:|")
         val tilesDir = File(reportDir, "tiles").apply { mkdirs() }
         VARIANTS.forEach { variant ->
-            val renderer = variant.renderer(bench.jdbcClient)
+            val renderer = variant.renderer(bench.jdbcClient, bench.drawPool)
             val byZoom = HeatmapBench.ZOOMS.map { z -> bench.measure(renderer, bench.busiestTiles(z, VARIANT_TILES)) }
             line(
                 "| ${variant.name} | ${if (variant.changesLook) "changes" else "same"} | " +

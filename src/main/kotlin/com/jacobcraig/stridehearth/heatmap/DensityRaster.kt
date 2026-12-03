@@ -1,17 +1,11 @@
 package com.jacobcraig.stridehearth.heatmap
 
-import java.awt.BasicStroke
-import java.awt.Color
-import java.awt.Rectangle
-import java.awt.RenderingHints
-import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.awt.image.IndexColorModel
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -30,7 +24,8 @@ class TileRoute(
 
 /**
  * Draws a raster **Heatmap** tile (ADR-0008): each Activity once, antialiased, into a mask; the masks added up so
- * every pixel holds the number of distinct Activities through it; a Gaussian blur of that density for the glow;
+ * every pixel holds the number of distinct Activities through it (on several threads for a busy tile, see
+ * [TileDrawPool]); a Gaussian blur of that density for the glow;
  * and a log scale against the **Full Heat** to colour it on a hot ramp, from dim red through orange and yellow to
  * white. The look (line width, glow, ramp, and how faint a single Activity is) was tuned in #107; line width, glow
  * and encoding come from [RasterSettings]. Any change to the look must bump [RasterDensityTileRenderer.VERSION],
@@ -79,78 +74,46 @@ object DensityRaster {
     /** A fully transparent tile, encoded once: most tiles of a world map hold no routes. */
     val EMPTY_PNG: ByteArray by lazy { encodePng(BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB)) }
 
-    /** The PNG of [routes] at [zoom], coloured against [fullHeat] distinct Activities. */
+    /** The PNG of [routes] at [zoom], coloured against [fullHeat] distinct Activities, drawn on one thread. */
     fun render(
         routes: List<TileRoute>,
         zoom: Int,
         fullHeat: Double,
-    ): ByteArray = render(routes, zoom, fullHeat, RasterSettings.SHIPPED)
+    ): ByteArray = render(routes, zoom, fullHeat, RasterSettings.SHIPPED, TileDrawPool.SERIAL)
 
-    /** The tile of [routes] at [zoom], coloured against [fullHeat] distinct Activities, drawn with [settings]. */
+    /**
+     * The tile of [routes] at [zoom], coloured against [fullHeat] distinct Activities, drawn with [settings] on as many
+     * threads as [drawPool] gives it. The bytes are the same however many that is.
+     */
     internal fun render(
         routes: List<TileRoute>,
         zoom: Int,
         fullHeat: Double,
         settings: RasterSettings,
+        drawPool: TileDrawPool,
     ): ByteArray {
         // The log scale divides by ln(fullHeat): one Activity must sit below the top of the ramp.
         require(fullHeat > 1) { "Full Heat must exceed one Activity, was $fullHeat" }
         val width = settings.lineWidth(zoom)
         val sigma = settings.glowSigma(zoom)
-        val density = density(routes, width, settings)
+        val density = density(routes, width, settings, drawPool)
         val glow = blur(density, sigma)
         return settings.encode(TileHeat(density, glow, glowGain(width, sigma), fullHeat))
     }
 
-    /** Distinct Activities per canvas pixel: each Activity's mask is drawn once, so it adds at most 1 anywhere. */
+    /**
+     * Distinct Activities per canvas pixel: each Activity's mask is drawn once, so it adds at most 1 anywhere. The
+     * coverage is added up in whole 0–255 steps, so the density is the same whatever order the Activities are added
+     * in, and however many threads [drawPool] draws them on.
+     */
     private fun density(
         routes: List<TileRoute>,
         width: Float,
         settings: RasterSettings,
+        drawPool: TileDrawPool,
     ): FloatArray {
-        val density = FloatArray(CANVAS * CANVAS)
-        val mask = BufferedImage(CANVAS, CANVAS, BufferedImage.TYPE_BYTE_GRAY)
-        val coverage = (mask.raster.dataBuffer as DataBufferByte).data
-        val canvas = Rectangle(0, 0, CANVAS, CANVAS)
-        val reach = ceil(width).toInt() + 2
-        val graphics = mask.createGraphics()
-        try {
-            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
-            graphics.stroke = BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-            graphics.color = Color.WHITE
-            for (route in routes) {
-                val path = pathOf(route) ?: continue
-                val drawn = path.bounds.apply { grow(reach, reach) }.intersection(canvas)
-                if (drawn.isEmpty) continue
-                graphics.draw(path)
-                // Add this Activity's coverage, then clear the mask for the next one.
-                for (sweep in settings.sweeps(route, drawn, reach)) {
-                    for (y in sweep.y until sweep.y + sweep.height) {
-                        for (i in y * CANVAS + sweep.x until y * CANVAS + sweep.x + sweep.width) {
-                            val covered = coverage[i].toInt() and 0xff
-                            if (covered != 0) {
-                                density[i] += covered / 255f
-                                coverage[i] = 0
-                            }
-                        }
-                    }
-                }
-            }
-        } finally {
-            graphics.dispose()
-        }
-        return density
-    }
-
-    private fun pathOf(route: TileRoute): Path2D.Float? {
-        val path = Path2D.Float()
-        for (line in route.lines) {
-            if (line.size < 4) continue
-            path.moveTo(line[0], line[1])
-            for (i in 2 until line.size step 2) path.lineTo(line[i], line[i + 1])
-        }
-        return path.takeIf { it.currentPoint != null }
+        val coverage = drawPool.coverage(routes, width, settings)
+        return FloatArray(coverage.size) { i -> coverage[i] / 255f }
     }
 
     /** A separable Gaussian blur; beyond the canvas edge counts as empty. */

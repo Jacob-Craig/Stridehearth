@@ -124,7 +124,7 @@ class HeatmapRouteOnePixelBandsMigrationIntegrationTest {
         assertTrue(z13 < z14 && z14 <= z15 && z15 <= z16, "each band is at least as detailed as the one before: $points")
 
         val jdbcClient = JdbcClient.create(dataSource)
-        val renderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient))
+        val renderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient), TileDrawPool.SERIAL)
         val revision = HeatmapRepository(jdbcClient).revision(athlete)
         listOf(13, 16).forEach { z ->
             val tile = Tile.containing(start.lon, start.lat, z)

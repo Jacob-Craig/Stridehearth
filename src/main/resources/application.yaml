@@ -62,6 +62,10 @@ stridehearth:
   # client; `open-meteo` looks up Activities without a device temperature in the Open-Meteo ERA5 archive.
   weather:
     provider: none
+  # How many threads may draw one busy Heatmap tile, counting the request's own (#122, ADR-0008). They come from one
+  # pool shared by every tile. 0 means one per available processor; 1 draws every tile on the request's thread alone.
+  heatmap:
+    draw-threads: 0
   storage:
     temp-dir: ./temp-batches
   # Where the Server writes a pg_dump before applying pending migrations, and how many it keeps (ADR-0010).

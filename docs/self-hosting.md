@@ -222,6 +222,12 @@ The app refuses to start without these.
 Never set `SPRING_PROFILES_ACTIVE=dev` on a Server. That profile has a known database password and opens
 registration.
 
+### Tuning
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `STRIDEHEARTH_HEATMAP_DRAW_THREADS` | `0` | How many threads may draw one busy Heatmap tile, counting the request's own. `0` means one per processor the container sees. The threads come from one pool shared by every tile, so concurrent tiles share them. `1` draws every tile on its request's thread alone. Lower it to leave CPU for other work on a shared host. A tile looks the same whatever the setting. |
+
 ## External weather (optional)
 
 By default Stridehearth makes no outbound network call. The only temperature it knows for an Activity is the one the

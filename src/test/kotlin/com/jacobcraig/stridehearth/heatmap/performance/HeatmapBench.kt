@@ -14,6 +14,7 @@ import com.jacobcraig.stridehearth.heatmap.RasterDensityTileRenderer
 import com.jacobcraig.stridehearth.heatmap.RenderedTile
 import com.jacobcraig.stridehearth.heatmap.Tile
 import com.jacobcraig.stridehearth.heatmap.TileCoordinate
+import com.jacobcraig.stridehearth.heatmap.TileDrawPool
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
@@ -40,7 +41,10 @@ import kotlin.random.Random
 class TileSample(
     val tile: Tile,
     val wallMillis: Double,
-    /** CPU time of the rendering thread, so the JVM's share: fetching rows, drawing, blurring and encoding. */
+    /**
+     * CPU time of the rendering thread, so the JVM's share: fetching rows, drawing, blurring and encoding. Helpers
+     * drawing a busy tile on the draw pool are not counted, so on a busy tile it is less than the JVM spent.
+     */
     val cpuMillis: Double,
     /** Wall time spent in PostgreSQL statements, including fetching their rows. */
     val databaseMillis: Double,
@@ -99,8 +103,11 @@ class HeatmapBench private constructor(
     /** A [JdbcClient] whose statements the bench times; renderers under test are built on it. */
     val jdbcClient: JdbcClient = JdbcClient.create(timer.dataSource)
 
+    /** The application's draw pool at its default size, one thread per processor, shared by every renderer here. */
+    val drawPool = TileDrawPool(threads = 0)
+
     /** The shipped renderer, with its own Full Heat cache, as the application builds it. */
-    val renderer: HeatmapTileRenderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient))
+    val renderer: HeatmapTileRenderer = RasterDensityTileRenderer(jdbcClient, FullHeat(jdbcClient), drawPool)
 
     val athleteId: Long =
         pool.connection.use { connection ->
@@ -451,6 +458,7 @@ class HeatmapBench private constructor(
     ): String = explain(tileQuery(statementsFor(renderer, tile)), allowSequentialScan)
 
     override fun close() {
+        drawPool.close()
         pool.close()
         postgres.stop()
     }
