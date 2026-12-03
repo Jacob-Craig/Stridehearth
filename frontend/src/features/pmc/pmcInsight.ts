@@ -19,7 +19,10 @@ const ZONE_READINGS: Readonly<Record<FormZoneId, string>> = {
  * without Training Load, then an ACWR above the ACWR Corridor, then Form by its **Form Zone**.
  */
 export function pmcInsight(day: PmcDayDto, recentDays: readonly PmcDayDto[]): string {
-  const unloaded = recentDays.length - 1 - recentDays.findLastIndex((d) => d.trainingLoad > 0);
+  let unloaded = 0;
+  while (unloaded < recentDays.length && recentDays.at(-1 - unloaded)!.trainingLoad === 0) {
+    unloaded++;
+  }
   if (unloaded >= LAPSE_DAYS) {
     return `No Training Load in the last ${unloaded} days: Fitness is slowly falling.`;
   }

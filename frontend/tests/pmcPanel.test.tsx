@@ -92,7 +92,7 @@ describe('Performance Management Chart panel', () => {
     renderPanel(pmc);
     await liveChart();
 
-    expect(readout()).toHaveTextContent(/^18 Nov 2026 · Load 50\.0 · Fitness \(CTL\) 30\.2/);
+    expect(readout()).toHaveTextContent(/^18 Nov 2026 · Day’s load 50\.0 · Fitness \(CTL\) 30\.2/);
   });
 
   it('reads out every value of the hovered day, and returns to the latest day when the cursor leaves', async () => {
@@ -112,7 +112,7 @@ describe('Performance Management Chart panel', () => {
 
     act(() => chart.options.onHover(1));
     expect(readout()).toHaveTextContent(
-      '17 Nov 2026 · Load 120.0 · Fitness (CTL) 61.3 · Fatigue (ATL) 88.9 · Form (TSB) -31.2 High Risk · ACWR 1.34 · Monotony 2.10 · Strain 1500',
+      '17 Nov 2026 · Day’s load 120.0 · Fitness (CTL) 61.3 · Fatigue (ATL) 88.9 · Form (TSB) -31.2 High Risk · ACWR 1.34 · Monotony 2.10 · Strain 1500',
     );
 
     act(() => chart.options.onHover(null));
@@ -129,6 +129,153 @@ describe('Performance Management Chart panel', () => {
 
     act(() => chart.options.onHover(0));
     expect(readout()).toHaveTextContent('ACWR — · Monotony — · Strain —');
+  });
+
+  it('says why each withheld value is withheld, without a pointer', async () => {
+    const pmc = pmcSeries(40, '2026-11-18');
+    // 34 days in, the chronic window is empty; Monotony is undefined for a week of equal loads.
+    pmc.days[34] = { ...pmc.days[34]!, acwr: null, monotony: null, strain: null };
+    renderPanel(pmc);
+    const chart = await liveChart();
+
+    act(() => chart.options.onHover(34));
+    const withheld = within(readout()).getAllByRole('button', { name: 'Not shown' });
+    expect(withheld.map((button) => button.textContent)).toEqual(['—', '—', '—']);
+    expect(withheld[0]).toHaveAccessibleDescription(
+      'ACWR not shown: No load in the 4 weeks before last week.',
+    );
+    expect(withheld[1]).toHaveAccessibleDescription(
+      'Monotony not shown: Undefined when every day of the week had the same load.',
+    );
+    expect(withheld[2]).toHaveAccessibleDescription(
+      'Strain not shown: Undefined when every day of the week had the same load.',
+    );
+
+    act(() => chart.options.onHover(3));
+    expect(
+      within(readout()).getAllByRole('button', { name: 'Not shown' })[0],
+    ).toHaveAccessibleDescription('ACWR not shown: Needs 5 weeks of training history.');
+  });
+
+  it('opens a withheld value’s reason from the keyboard', async () => {
+    renderPanel({
+      timeZone: 'UTC',
+      firstDay: '2026-11-18',
+      days: [pmcDay({ date: '2026-11-18', trainingLoad: 40 })],
+    });
+    await liveChart();
+
+    within(readout()).getAllByRole('button', { name: 'Not shown' })[1]!.focus();
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Needs a week of history.');
+  });
+
+  it('makes every label of the readout a Term', async () => {
+    renderPanel(pmcSeries(3));
+    await liveChart();
+
+    const labels = within(readout())
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(labels).toEqual([
+      'Day’s load',
+      'Fitness (CTL)',
+      'Fatigue (ATL)',
+      'Form (TSB)',
+      'ACWR',
+      '—',
+      'Monotony',
+      '—',
+      'Strain',
+      '—',
+    ]);
+    expect(
+      within(readout()).getByRole('button', { name: 'Fitness (CTL)' }),
+    ).toHaveAccessibleDescription(/^CTL, Chronic Training Load: /);
+  });
+
+  it('captions each plot and explains every key of its legend', async () => {
+    renderPanel(pmcSeries(3));
+    await liveChart();
+
+    const figures = screen.getAllByRole('figure');
+    expect(
+      figures.map(
+        (figure) =>
+          within(figure).getByText(/^(Fitness and Fatigue|Form|Load ramp \(ACWR\))$/).textContent,
+      ),
+    ).toEqual(['Fitness and Fatigue', 'Form', 'Load ramp (ACWR)']);
+    expect(
+      within(figures[0]!)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Fitness (CTL)', 'Fatigue (ATL)']);
+    expect(
+      within(figures[1]!)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Form (TSB)', 'High Risk', 'Optimal', 'Grey', 'Fresh', 'Transition']);
+    expect(
+      within(figures[1]!).getByRole('button', { name: 'Optimal' }),
+    ).toHaveAccessibleDescription(
+      'Optimal, Form -30 up to -10: A productive training block. Fitness is building.',
+    );
+    expect(
+      within(figures[2]!)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['ACWR', 'Corridor 0.80–1.30']);
+  });
+
+  it('explains itself: a subtitle, an insight from the latest day and a closed "How to read this"', async () => {
+    const pmc = pmcSeries(10, '2026-11-18');
+    pmc.days[9] = { ...pmc.days[9]!, tsb: -18.04, acwr: 1.1 };
+    renderPanel(pmc);
+    await liveChart();
+
+    const panel = screen.getByRole('region', { name: 'Performance Management Chart' });
+    expect(
+      within(panel).getByText(
+        'How fit, how tired and how ready you are, from the Training Load of every day.',
+      ),
+    ).toBeVisible();
+    expect(
+      within(panel).getByText(
+        'Form -18.0 (Optimal): a productive training block. Fitness is building.',
+      ),
+    ).toBeVisible();
+    const toggle = within(panel).getByRole('button', { name: 'How to read this' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+
+    expect(within(panel).getByRole('heading', { name: 'What it needs' })).toBeVisible();
+    const zones = within(panel).getByRole('table', { name: 'Form Zones' });
+    expect(
+      within(zones)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual([
+      'High Riskbelow -30Carrying a lot of fatigue. Add easy days.',
+      'Optimal-30 up to -10A productive training block. Fitness is building.',
+      'Grey-10 up to 5Neither building Fitness hard nor resting.',
+      'Fresh5 up to 25Well rested. A good window to race.',
+      'Transition25 and aboveVery rested. Fitness fades if this lasts for weeks.',
+    ]);
+    expect(within(panel).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+    sessionStorage.clear();
+  });
+
+  it('shows the subtitle but no insight while there is no Training Load', async () => {
+    renderPanel({ timeZone: 'UTC', firstDay: null, days: [] });
+
+    const panel = await screen.findByRole('region', { name: 'Performance Management Chart' });
+    expect(within(panel).getByText(/^How fit, how tired and how ready you are/)).toBeVisible();
+    expect(within(panel).queryByText(/^Form /)).not.toBeInTheDocument();
   });
 
   it('shows the empty state, linking to Settings, and no chart without Training Load', async () => {

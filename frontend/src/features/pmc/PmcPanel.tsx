@@ -1,14 +1,27 @@
 import { Link } from '@tanstack/react-router';
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { PmcResponseDto } from '../../api/generated/types.gen';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { PmcDayDto, PmcResponseDto } from '../../api/generated/types.gen';
 import { useColorScheme } from '../../lib/colorScheme';
 import { loadPmcChart } from '../charts/lazyCharts';
+import { ChartExplainer } from '../explainers/ChartExplainer';
+import { Hint } from '../explainers/Hint';
+import { Term } from '../explainers/Term';
 import { type MountedRenderer, useLazyRenderer } from '../telemetry/useLazyRenderer';
-import { ACWR_CORRIDOR, FORM_ZONES } from './formZones';
+import { ACWR_CORRIDOR_LABEL, FORM_ZONES, formatZoneRange } from './formZones';
 import type { PmcChartHandle } from './pmcChart';
+import { pmcExplainer } from './pmcExplainer';
+import { pmcInsight } from './pmcInsight';
 import { PMC_PALETTE, PMC_PANE_HEIGHT_PX } from './pmcPalette';
 import { DEFAULT_PMC_RANGE, PMC_RANGES, type PmcRange } from './pmcRange';
-import { formatPmcReadout } from './pmcReadout';
+import { pmcReadout } from './pmcReadout';
 
 type PmcChartModule = typeof import('./pmcChart');
 
@@ -26,7 +39,7 @@ interface PmcPanelProps {
 }
 
 /**
- * The athlete's **Performance Management Chart** on the Dashboard. The whole series is loaded once; the
+ * The athlete's **Performance Management Chart**, with its explainer. The whole series is loaded once; the
  * range picker only changes what the chart shows, so it never refetches.
  */
 export function PmcPanel({ pmc: { data: pmc, isError } }: PmcPanelProps) {
@@ -35,6 +48,7 @@ export function PmcPanel({ pmc: { data: pmc, isError } }: PmcPanelProps) {
   const latestRange = useRef(range);
   const chart = useRef<PmcChartHandle | null>(null);
   const empty = pmc?.days.length === 0;
+  const latest = pmc?.days.at(-1);
 
   const pick = (next: PmcRange) => {
     latestRange.current = next;
@@ -47,31 +61,35 @@ export function PmcPanel({ pmc: { data: pmc, isError } }: PmcPanelProps) {
       aria-labelledby={HEADING_ID}
       className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id={HEADING_ID} className="text-lg font-bold">
-          Performance Management Chart
-        </h2>
-        {pmc && !empty && (
-          <fieldset className="flex gap-1 text-sm font-medium">
-            <legend className="sr-only">Range</legend>
-            {PMC_RANGES.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={range === option.id}
-                onClick={() => pick(option.id)}
-                className={`rounded-md px-3 py-1 ring-1 transition-colors ${
-                  range === option.id
-                    ? 'bg-blue-600 text-white ring-blue-600'
-                    : 'text-slate-600 ring-slate-300 hover:bg-slate-100 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </fieldset>
-        )}
-      </div>
+      <ChartExplainer
+        explainer={pmcExplainer}
+        headingId={HEADING_ID}
+        guideLink
+        insight={pmc && latest ? pmcInsight(latest, pmc.days) : undefined}
+        actions={
+          pmc &&
+          !empty && (
+            <fieldset className="flex gap-1 text-sm font-medium">
+              <legend className="sr-only">Range</legend>
+              {PMC_RANGES.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={range === option.id}
+                  onClick={() => pick(option.id)}
+                  className={`rounded-md px-3 py-1 ring-1 transition-colors ${
+                    range === option.id
+                      ? 'bg-blue-600 text-white ring-blue-600'
+                      : 'text-slate-600 ring-slate-300 hover:bg-slate-100 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </fieldset>
+          )
+        }
+      />
       {pmc === undefined ? (
         // No data and no error yet: the first request is pending, or React Query is retrying a failure.
         <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -112,6 +130,9 @@ interface PmcChartProps {
   readonly liveChartRef: { current: PmcChartHandle | null };
 }
 
+/** Shows a day in the readout, or the latest day with `null`. */
+type ShowDay = (day: PmcDayDto | null) => void;
+
 function PmcChart({ pmc, latestRange, liveChartRef }: PmcChartProps) {
   const theme = useColorScheme();
   const latestTheme = useRef(theme);
@@ -121,16 +142,10 @@ function PmcChart({ pmc, latestRange, liveChartRef }: PmcChartProps) {
   const fitness = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLDivElement>(null);
   const acwr = useRef<HTMLDivElement>(null);
-  const readout = useRef<HTMLOutputElement>(null);
+  // The readout's own setter, so a hover re-renders only the readout, never the chart around it.
+  const showDay = useRef<ShowDay>(() => {});
   const { days } = pmc;
-  // The latest day's reading, shown whenever no day is hovered, so the values never need a pointer.
-  const latestReading = useRef('');
-  useLayoutEffect(() => {
-    const last = days.at(-1);
-    latestReading.current = last ? formatPmcReadout(last) : '';
-    // Written to the DOM, not rendered, because hovering rewrites the same node directly.
-    if (readout.current) readout.current.textContent = latestReading.current;
-  }, [days]);
+  const firstDay = pmc.firstDay ?? days[0]?.date ?? '';
 
   const mount = useMemo(
     () =>
@@ -141,12 +156,8 @@ function PmcChart({ pmc, latestRange, liveChartRef }: PmcChartProps) {
           days,
           theme: latestTheme.current,
           range: latestRange.current,
-          // Written straight to the DOM: a React render per pointer move would be wasted work.
           onHover: (dayIndex) => {
-            const day = dayIndex == null ? undefined : days[dayIndex];
-            if (readout.current) {
-              readout.current.textContent = day ? formatPmcReadout(day) : latestReading.current;
-            }
+            showDay.current(dayIndex == null ? null : (days[dayIndex] ?? null));
           },
         });
         // Published at once, not after the next render, so a range picked in between still moves it.
@@ -157,7 +168,7 @@ function PmcChart({ pmc, latestRange, liveChartRef }: PmcChartProps) {
             if (liveChartRef.current === handle) liveChartRef.current = null;
             handle.destroy();
             // The day under the cursor belonged to this chart's series, which a redraw may replace.
-            if (readout.current) readout.current.textContent = latestReading.current;
+            showDay.current(null);
           },
         };
       },
@@ -174,45 +185,58 @@ function PmcChart({ pmc, latestRange, liveChartRef }: PmcChartProps) {
 
   return (
     <div className="space-y-2">
-      <output
-        aria-label="Latest day, or the day under the cursor"
-        // Rewritten on every pointer move, so it is read on demand rather than announced.
-        aria-live="off"
-        ref={readout}
-        // Reserves the lines a full day's reading wraps to (four on a phone, two from the sm breakpoint), so
-        // hovering never shifts the chart under the pointer.
-        className="block min-h-20 sm:min-h-10 text-sm tabular-nums text-slate-600 dark:text-slate-300"
-      />
+      <PmcReadoutLine latest={days.at(-1)} firstDay={firstDay} showDayRef={showDay} />
       {chart.kind === 'failed' && (
         <p className="text-sm text-slate-500 dark:text-slate-400">{CHART_FAILED}</p>
       )}
       <Pane
+        caption="Fitness and Fatigue"
         paneRef={fitness}
         height={PMC_PANE_HEIGHT_PX.fitness}
         keys={[
-          { label: 'Fitness (CTL)', color: palette.fitness },
-          { label: 'Fatigue (ATL)', color: palette.fatigue },
+          { id: 'fitness', label: <Term id="ctl">Fitness (CTL)</Term>, color: palette.fitness },
+          { id: 'fatigue', label: <Term id="atl">Fatigue (ATL)</Term>, color: palette.fatigue },
         ]}
       />
       <Pane
+        caption="Form"
         paneRef={form}
         height={PMC_PANE_HEIGHT_PX.form}
         keys={[
-          { label: 'Form (TSB)', color: palette.form },
+          { id: 'form', label: <Term id="tsb">Form (TSB)</Term>, color: palette.form },
           ...FORM_ZONES.map((zone) => ({
-            label: zone.label,
+            id: zone.id,
+            label: (
+              <Hint
+                title={zone.label}
+                titleNote={`Form ${formatZoneRange(zone)}`}
+                body={zone.meaning}
+              >
+                {zone.label}
+              </Hint>
+            ),
             color: palette.zones[zone.id],
             band: true,
           })),
         ]}
       />
       <Pane
+        caption="Load ramp (ACWR)"
         paneRef={acwr}
         height={PMC_PANE_HEIGHT_PX.acwr}
         keys={[
-          { label: 'ACWR', color: palette.acwr },
+          { id: 'acwr', label: <Term id="acwr" />, color: palette.acwr },
           {
-            label: `Corridor ${ACWR_CORRIDOR.min.toFixed(2)}–${ACWR_CORRIDOR.max.toFixed(2)}`,
+            id: 'corridor',
+            label: (
+              <Hint
+                title="ACWR Corridor"
+                titleNote={ACWR_CORRIDOR_LABEL}
+                body="Inside it, your load is rising no faster than you’re used to."
+              >
+                Corridor {ACWR_CORRIDOR_LABEL}
+              </Hint>
+            ),
             color: palette.corridor,
             band: true,
           },
@@ -229,39 +253,99 @@ function PmcChart({ pmc, latestRange, liveChartRef }: PmcChartProps) {
   );
 }
 
+/**
+ * The readout of the latest day, or of the day under the cursor: each label a `Term`, and each withheld
+ * value a dash whose `Hint` says why it is withheld.
+ */
+function PmcReadoutLine({
+  latest,
+  firstDay,
+  showDayRef,
+}: {
+  latest: PmcDayDto | undefined;
+  firstDay: string;
+  showDayRef: { current: ShowDay };
+}) {
+  const [hovered, setHovered] = useState<PmcDayDto | null>(null);
+  useLayoutEffect(() => {
+    showDayRef.current = setHovered;
+    return () => {
+      showDayRef.current = () => {};
+    };
+  }, [showDayRef]);
+  const day = hovered ?? latest;
+  const readout = day ? pmcReadout(day, firstDay) : null;
+
+  return (
+    <output
+      aria-label="Latest day, or the day under the cursor"
+      // Rewritten on every pointer move, so it is read on demand rather than announced.
+      aria-live="off"
+      // Reserves the lines a full day's reading wraps to (four on a phone, two from the sm breakpoint), so
+      // hovering never shifts the chart under the pointer.
+      className="block min-h-20 sm:min-h-10 text-sm tabular-nums text-slate-600 dark:text-slate-300"
+    >
+      {readout && (
+        <>
+          {readout.date}
+          {readout.items.map((item) => (
+            <span key={item.term}>
+              {' · '}
+              <Term id={item.term}>{item.label}</Term>{' '}
+              {item.withheld ? (
+                <Hint title={`${item.label} not shown`} body={item.withheld} ariaLabel="Not shown">
+                  {item.value}
+                </Hint>
+              ) : (
+                item.value
+              )}
+            </span>
+          ))}
+        </>
+      )}
+    </output>
+  );
+}
+
 interface PaneKey {
-  readonly label: string;
+  readonly id: string;
+  readonly label: ReactNode;
   readonly color: string;
   /** A shaded band rather than a line. */
   readonly band?: boolean;
 }
 
 function Pane({
+  caption,
   paneRef,
   height,
   keys,
 }: {
+  caption: string;
   paneRef: RefObject<HTMLDivElement | null>;
   height: number;
   keys: readonly PaneKey[];
 }) {
   return (
     <figure className="m-0">
-      <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-        {keys.map((key) => (
-          <span key={key.label} className="inline-flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className={
-                key.band
-                  ? 'inline-block h-2.5 w-2.5 rounded-sm opacity-50'
-                  : 'inline-block h-0.5 w-3'
-              }
-              style={{ backgroundColor: key.color }}
-            />
-            {key.label}
-          </span>
-        ))}
+      <figcaption className="text-xs text-slate-600 dark:text-slate-300">
+        <span className="mr-3 font-semibold text-slate-700 dark:text-slate-200">{caption}</span>
+        <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
+          {keys.map((key) => (
+            <span key={key.id} className="inline-flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className={
+                  key.band
+                    ? 'inline-block h-2.5 w-2.5 rounded-sm opacity-50'
+                    : 'inline-block h-0.5 w-3'
+                }
+                style={{ backgroundColor: key.color }}
+              />
+              {key.label}
+            </span>
+          ))}
+        </span>
       </figcaption>
       <div ref={paneRef} style={{ height }} className="relative w-full" />
     </figure>
