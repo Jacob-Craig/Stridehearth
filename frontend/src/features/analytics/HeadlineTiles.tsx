@@ -49,7 +49,7 @@ function FormTile({ pmc }: { pmc: QueryState<PmcResponseDto> }) {
     <Tile
       id="form"
       title="Form today"
-      subtitle="How rested you are for hard training, from your recent training."
+      subtitle="How ready you are for hard training."
       chart={{
         to: '/analytics/training-load',
         hash: 'pmc-heading',
