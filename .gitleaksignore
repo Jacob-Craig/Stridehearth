@@ -1,0 +1,9 @@
+# Reviewed false positives. Each finding is listed twice: once for the working-tree scan (/repo/path) and once for the commit scan (sha:path).
+# Working-tree fingerprints include the line number, so editing these files above the flagged line needs a new entry.
+
+# #103 (PR #132): PEM armour that PgDumpDumper wraps around a DER sslkey the Operator supplies at runtime,
+# and the test assertion on that armour around a key the test generates. No key material is committed.
+/repo/src/main/kotlin/com/jacobcraig/stridehearth/schema/PreMigrationBackup.kt:private-key:179
+/repo/src/test/kotlin/com/jacobcraig/stridehearth/schema/PreMigrationBackupTest.kt:private-key:264
+7a9528be29eb81b25c4fdeca3a02dd8a91f20862:src/main/kotlin/com/jacobcraig/stridehearth/schema/PreMigrationBackup.kt:private-key:179
+7a9528be29eb81b25c4fdeca3a02dd8a91f20862:src/test/kotlin/com/jacobcraig/stridehearth/schema/PreMigrationBackupTest.kt:private-key:264
