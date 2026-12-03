@@ -82,6 +82,10 @@ class PoisonPillAndReconciliationIntegrationTest {
         importBatchItemRepository.deleteAll()
         importBatchRepository.deleteAll()
         userRepository.deleteAll()
+        // Audited (#120): five batch classes share build/temp-test-batches and one context, and each wipes the whole
+        // directory here. That is safe because JUnit runs the classes one after another (no parallel execution is
+        // configured) and every test stages its own files after its @BeforeEach. Enabling parallel classes would need
+        // a directory per class.
         File(tempDirProperty).deleteRecursively()
     }
 
@@ -255,8 +259,9 @@ class PoisonPillAndReconciliationIntegrationTest {
                 ),
             )
 
-        val reEnqueued = reconciler.reconcilePendingItems()
-        assertEquals(1, reEnqueued, "Only the stalled item older than 60s should be re-enqueued")
+        // The context and database are shared with other batch classes (#119), and the scheduled poller also runs, so
+        // the call's own count is not ours alone: judge only what reached the stream for this test's two items.
+        reconciler.reconcilePendingItems()
 
         // Verify the stream contains the re-enqueued item
         val streamRecords =
@@ -265,10 +270,11 @@ class PoisonPillAndReconciliationIntegrationTest {
                     .fromStart(properties.stream),
             )
 
-        assertEquals(1, streamRecords.size)
-        val record = streamRecords[0]
+        val itemIds = streamRecords.map { it.value["itemId"] }
+        assertTrue(stalledItem.id.toString() in itemIds, "The stalled item older than 60s should be re-enqueued")
+        assertTrue(freshItem.id.toString() !in itemIds, "The item younger than 60s must not be re-enqueued")
+        val record = streamRecords.first { it.value["itemId"] == stalledItem.id.toString() }
         assertEquals(stalledBatch.id.toString(), record.value["batchId"])
-        assertEquals(stalledItem.id.toString(), record.value["itemId"])
         assertEquals(stalledItem.stagedFilePath, record.value["stagedFilePath"])
     }
 

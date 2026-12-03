@@ -110,24 +110,25 @@ class SeriesScalingTest {
     }
 
     @Test
-    fun `thirty years of daily Runs rebuild both series well under a second`() {
+    fun `thirty years of daily Runs rebuild both series in work linear in the history`() {
         // Worst case: a Run every day, every one of them a race and every sixth a long run. The per-day scans before
-        // #86 take several seconds on this history (273 ms on ten years, and they grow with its square), so the
-        // bound catches a return to them.
+        // #86 compute a VDOT for every calibration in the window on every day, so about CALIBRATION_DAYS times more
+        // VDOTs than there are candidates. The series computes a bounded number per candidate, so this counter, unlike
+        // wall time, catches a return to the scans on any machine.
         val athlete = athlete(seed = 86, days = thirtyYears, raceEvery = 1)
         val to = day(thirtyYears - 1)
 
-        fun rebuild() {
-            val fitness = EffectiveVo2maxCalculator.series(athlete.estimates, athlete.candidates, day0, to)
-            val history = MarathonShapeCalculator.History(athlete.distances, day0)
-            fitness.forEach { history.withShape(it) }
-        }
-        rebuild() // warm up the JIT
-        val started = System.nanoTime()
-        rebuild()
-        val millis = (System.nanoTime() - started) / 1_000_000
-        println("SeriesScalingTest: thirty-year rebuild took $millis ms")
-        assertTrue(millis < 1000, "thirty-year rebuild took $millis ms")
+        val before = CalibrationCandidate.vdotEvaluations.sum()
+        val fitness = EffectiveVo2maxCalculator.series(athlete.estimates, athlete.candidates, day0, to)
+        val evaluations = CalibrationCandidate.vdotEvaluations.sum() - before
+        val history = MarathonShapeCalculator.History(athlete.distances, day0)
+        fitness.forEach { history.withShape(it) }
+
+        assertTrue(athlete.candidates.size > 5_000, "the history should hold thousands of candidates")
+        assertTrue(
+            evaluations <= 3L * athlete.candidates.size,
+            "$evaluations VDOT evaluations for ${athlete.candidates.size} candidates over $thirtyYears days",
+        )
     }
 
     /** MarathonShapeCalculator.History.longRunPoints before #86. */

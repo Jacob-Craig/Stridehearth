@@ -103,6 +103,8 @@ class CriticalSpeedRollupIntegrationTest {
      */
     @TestConfiguration(proxyBeanMethods = false)
     class FixedClock {
+        // Audit (#102): no path in the athlete package dates anything from LocalDate.now() or SQL now(); only the unread
+        // computed_at/created_at defaults use the wall clock. The fixed Clock bean is the one source of "today".
         @Bean
         @Primary
         fun fixedClock(): Clock = Clock.fixed(Instant.parse("2025-03-31T12:00:00Z"), ZoneOffset.UTC)
