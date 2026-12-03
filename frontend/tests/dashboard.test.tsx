@@ -425,6 +425,27 @@ describe('Dashboard', () => {
     expect(within(month).getByText('Label after 1 h 00 min zoned')).toBeInTheDocument();
   });
 
+  it('explains the Load Focus panel, with the explanation closed until asked for', async () => {
+    const user = userEvent.setup();
+    stubDashboardApi([dashboardWith({})]);
+    renderApp('/dashboard', runner);
+
+    const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
+    expect(
+      within(panel).getByText(/How your running time splits between easy, threshold and hard/),
+    ).toBeInTheDocument();
+    const toggle = within(panel).getByRole('button', { name: 'How to read this' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(toggle);
+
+    expect(within(panel).getByRole('heading', { name: 'What to do with it' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'LTHR' })).toHaveAccessibleDescription(
+      /Lactate threshold heart rate/,
+    );
+    sessionStorage.clear();
+  });
+
   it('keeps a Load Focus failure inside its panel', async () => {
     stubDashboardApi([dashboardWith({})], undefined, undefined, [{ status: 500 }]);
     renderApp('/dashboard', runner);

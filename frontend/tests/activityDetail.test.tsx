@@ -482,7 +482,7 @@ describe('/activities/$activityId summary', () => {
       expect(within(list).getByText('Efficiency Factor').closest('li')).toHaveTextContent('—');
     });
 
-    it('shows the VO2max Estimate after Aerobic Decoupling to one decimal, with the uncorrected value in a tooltip', async () => {
+    it('shows the VO2max Estimate after Aerobic Decoupling to one decimal, with the uncorrected value in its Term', async () => {
       const tile = await summaryTile(
         runMetrics({ vo2maxEstimateRaw: 50.34, vo2maxEstimate: 52.06 }),
         'VO2max',
@@ -490,9 +490,8 @@ describe('/activities/$activityId summary', () => {
 
       expect(tile.previousElementSibling).toHaveTextContent('Aerobic Decoupling');
       expect(tile).toHaveTextContent('52.1');
-      expect(within(tile).getByText('52.1')).toHaveAttribute(
-        'title',
-        'Before the Correction Factor: 50.3 ml/kg/min',
+      expect(within(tile).getByRole('button', { name: '52.1' })).toHaveAccessibleDescription(
+        /Before the Correction Factor: 50\.3 ml\/kg\/min\.$/,
       );
     });
 
