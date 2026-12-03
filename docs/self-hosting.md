@@ -237,18 +237,31 @@ archive. Athletes cannot turn it on for themselves.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `STRIDEHEARTH_WEATHER_PROVIDER` | `none` | `none` sends nothing. `open-meteo` enables the lookup. |
+| `STRIDEHEARTH_WEATHER_PROVIDER` | `none` | `none` sends nothing. `open-meteo` enables the lookup. Any other value also sends nothing. |
+| `STRIDEHEARTH_WEATHER_ARCHIVE_LAG` | `P6D` | How old an Activity must be before it is looked up, as an ISO-8601 duration. The archive has no data for the last five days or so. |
+| `STRIDEHEARTH_WEATHER_LOOKUPS_PER_RUN` | `100` | The most Activities looked up in one run. |
+| `STRIDEHEARTH_WEATHER_RUN_BUDGET` | `PT2M` | The longest one run keeps looking up, as an ISO-8601 duration. Activities left over wait for the next run. |
+| `STRIDEHEARTH_WEATHER_INTERVAL_MS` | `60000` | The pause between the end of one run and the start of the next, in milliseconds. |
+| `STRIDEHEARTH_WEATHER_INITIAL_DELAY_MS` | `60000` | How long after start-up the first run waits, in milliseconds. |
+| `STRIDEHEARTH_WEATHER_FAILURE_RETRY_AFTER` | `P30D` | How long an Activity the provider could not answer for waits before it is looked up again, as an ISO-8601 duration. |
+| `STRIDEHEARTH_WEATHER_OPEN_METEO_BASE_URL` | `https://archive-api.open-meteo.com` | Where requests go. Change it only for a mirror or a self-hosted Open-Meteo. |
+| `STRIDEHEARTH_WEATHER_OPEN_METEO_TIMEOUT` | `PT10S` | The connect and read timeout of one request, as an ISO-8601 duration. |
+
+Only `STRIDEHEARTH_WEATHER_PROVIDER` usually needs setting. The others are read only while it is `open-meteo`.
 
 What it sends, to `archive-api.open-meteo.com`, for each Activity without a device temperature that has a GPS start
 point: its start point rounded to 0.1 degrees (about 11 km) and the UTC date it started. It never sends the route, the
 athlete or anything else about the Activity. The Server's IP address is visible to Open-Meteo, as with any request.
 Check Open-Meteo's terms for your use (the free API is for non-commercial use).
 
-Lookups run in the background after an import has committed, about once a minute and up to 100 Activities at a time,
-so a slow or unreachable provider never delays or fails an import. An Activity is looked up again later until it
-succeeds, and only once after that. The archive trails real time by about five days, so recent Activities wait. The
-result (temperature, dew point, humidity and wind) is kept with the Activity and deleted with it. Switching the setting
-back to `none` stops new lookups and keeps what was cached.
+Lookups run in the background after an import has committed, about once a minute and up to 100 Activities or two
+minutes at a time, so a slow or unreachable provider never delays or fails an import. When the provider is down, slow
+or rate-limited, the run stops and the Activity is looked up again at the next run. When the provider answers that it
+has nothing for the Activity (it rejects the request, answers with something that is not JSON, or has no value for
+that hour), the Activity is kept with no weather and looked up again after 30 days. Once weather is found, the
+Activity is never looked up again. The archive trails real time by about five days, so recent Activities wait. The
+result (temperature, dew point, humidity and wind) is kept with the Activity and deleted with it. Switching the
+setting back to `none` stops new lookups and keeps what was cached.
 
 ## Exposing the Server
 

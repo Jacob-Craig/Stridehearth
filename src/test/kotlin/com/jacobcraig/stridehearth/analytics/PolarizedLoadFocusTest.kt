@@ -32,6 +32,18 @@ class PolarizedLoadFocusTest {
     }
 
     @Test
+    fun `a week of nothing but easy running is Pyramidal, as intended`() {
+        // 100 / 0 / 0 %: zone 3 does not exceed zone 2, so it is not Polarized (GLOSSARY.md, Intensity Distribution).
+        assertEquals(IntensityDistribution.PYRAMIDAL, PolarizedLoadFocus.distribution(minutes(90, 0, 0)))
+    }
+
+    @Test
+    fun `the label compares the zones with each other, not with their corridors`() {
+        // 40 / 25 / 35 %: zone 2 is far outside its 0-5 % corridor and zone 1 far below 75 %, yet zone 3 > zone 2.
+        assertEquals(IntensityDistribution.POLARIZED, PolarizedLoadFocus.distribution(minutes(40, 25, 35)))
+    }
+
+    @Test
     fun `a week with as much threshold as easy running is Threshold-heavy`() {
         assertEquals(IntensityDistribution.THRESHOLD_HEAVY, PolarizedLoadFocus.distribution(minutes(120, 120, 30)))
         // However much high intensity there is.

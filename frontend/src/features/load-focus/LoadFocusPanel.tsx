@@ -145,6 +145,7 @@ function FocusWindow({
 }
 
 function ZoneRange({ row }: { row: ZoneRow }) {
+  // A share is a part of the window's zoned time, so it is always within 0-1; the clamp is only defensive.
   const percent = row.share === null ? 0 : Math.min(100, Math.max(0, row.share * 100));
   const corridor = row.corridor;
   return (

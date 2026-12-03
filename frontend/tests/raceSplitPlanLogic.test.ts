@@ -29,6 +29,20 @@ const PREDICTIONS = [
 ];
 
 describe('predictedGoal', () => {
+  it('respreads a climb-only Course Derating over the course length (the precondition)', () => {
+    // courseFactor = 1 + 4 × climb / raceM holds only for a prognosis queried with elevationGainM alone
+    // (RaceSplitPlanPage). A 100 m climb on a 10 km race derates it by 4 %; over a 20 km course that climb
+    // costs half as much: 2500 × (1 + 0.04 / 2) × 2^1.06. Any other factor in courseFactor (e.g. heat)
+    // would be scaled by raceM / courseM here too, so do not add one to that query.
+    const derated = { ...prediction('TEN_K', 10000, 2600), courseFactor: 1.04 };
+    const seconds = Math.round(2500 * 1.02 * 2 ** 1.06);
+    expect(predictedGoal(20000, [derated])).toEqual({
+      distance: 'TEN_K',
+      seconds,
+      extrapolated: true,
+    });
+  });
+
   it("scales the nearest race distance's predicted time to the course by Riegel's exponent 1.06", () => {
     // 5400 × (21300 / 21097.5)^1.06 = 5454.96 s, rounded.
     expect(predictedGoal(21300, PREDICTIONS)).toEqual({

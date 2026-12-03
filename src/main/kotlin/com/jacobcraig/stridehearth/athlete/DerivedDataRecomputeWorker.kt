@@ -44,9 +44,12 @@ data class RecomputeResult(
  *    meanwhile (compare-and-clear).
  * 2. The **Backfill** of Activities that have no `activity_derived_metrics` row yet (imported before derived data
  *    existed), and the **Recompute** of rows an older algorithm version wrote ([DERIVED_DATA_VERSION]).
- *    Between 2 and 3, the durable `workout_type_request`s that an Activity's change writes: the **Workout Type** of the
- *    athlete's Runs in the next 28 days is reclassified from their stored evidence ([WorkoutTypeReclassifier]), and the
- *    requests served are cleared (those written meanwhile stay pending).
+ *    Between 2 and 3, the durable `workout_type_request`s: the **Workout Type** of the athlete's Runs in each request's
+ *    range is reclassified from their stored evidence ([WorkoutTypeReclassifier]), and the requests served are cleared
+ *    (those written meanwhile stay pending). An Activity's change requests the Runs of the next 28 days (their median
+ *    Moving Time); a change to the athlete's daily fitness, from [AthleteRollups]' before-commit pass, requests about
+ *    13 months of Runs (their **Race Prognosis**, [WorkoutTypeRepository.requestPrognosisChange]); and a full rollup
+ *    rebuild ([AthleteRollups.rebuildStale]) requests every Run.
  * 3. The full rebuild of athlete rollups that are stale ([ROLLUP_VERSION]: never built, built by an older version, or
  *    marked stale by a time-zone change), one athlete per transaction under their rollup lock (ADR-0016). It runs
  *    only once the first two stages have caught up within the run; stage 2's Activities that are backed off after

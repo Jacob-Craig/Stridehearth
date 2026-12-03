@@ -263,7 +263,7 @@ The share of an athlete's Run time in each of Seiler's three Zones over the 7 an
 _Avoid_: Training distribution, EPOC focus, load balance
 
 **Intensity Distribution**:
-The label of a Polarized Load Focus window: **Threshold-heavy** when zone 2 holds at least as much time as zone 1, else **Polarized** when zone 3 holds more than zone 2, else **Pyramidal**. A window with under an hour of zoned time has none.
+The label of a Polarized Load Focus window: **Threshold-heavy** when zone 2 holds at least as much time as zone 1, else **Polarized** when zone 3 holds more than zone 2, else **Pyramidal**. A window with under an hour of zoned time has none. The label compares the zones with each other, not with their target corridors: a window of nothing but zone 1 is intentionally **Pyramidal** (zone 3 does not exceed zone 2), and one of 40/25/35 % is **Polarized** although zone 2 is far outside its corridor; the panel shows the corridors separately.
 _Avoid_: Training model, intensity profile
 
 **Performance Management Chart (PMC)**:

@@ -258,6 +258,23 @@ class WorkoutTypeRefreshTest {
     }
 
     @Test
+    fun `a daily-fitness change requests whole local days up to the last day whose Runs it can reach`() {
+        jdbcTemplate.update("UPDATE app_user SET time_zone = 'America/New_York' WHERE id = ?", runner.id)
+        // 23:30 on 9 March 2025 in New York, the day its clocks went forward.
+        val marked = Instant.parse("2025-03-10T03:30:00Z")
+
+        workoutTypeRepository.requestPrognosisChange(runner.id!!, marked)
+
+        val request = workoutTypeRepository.findPending(listOf(runner.id!!)).single()
+        assertEquals(Instant.parse("2025-03-09T05:00:00Z"), request.from)
+        // A Run on day D + 394 is held against day D + 393, the last one the change reaches: until 23:59:59 local.
+        assertEquals(394, WorkoutTypeRepository.PROGNOSIS_REACH_DAYS)
+        assertEquals(Instant.parse("2026-04-08T04:00:00Z"), request.to)
+        assertTrue(Instant.parse("2026-04-08T03:59:59Z") <= request.to)
+        assertTrue(Instant.parse("2026-04-08T03:59:59Z") > marked.plus(Duration.ofDays(394)))
+    }
+
+    @Test
     fun `the recompute worker classifies Runs stored at the previous version`() {
         thresholdPace(4.2)
         val run = import(repsRun())

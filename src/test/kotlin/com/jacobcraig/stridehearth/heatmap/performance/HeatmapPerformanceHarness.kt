@@ -19,10 +19,16 @@ import kotlin.test.assertTrue
  *
  * It seeds about 10k synthetic Activities (about 20M route points) for one athlete into Testcontainers PostGIS,
  * then measures tiles through the [HeatmapTileRenderer] strategy against the targets of #103, as #24 revised them:
- * under 300 ms at p95 for a cold tile up to z12 and under 600 ms from z13, under about 500 KB per tile, and about 5 ms or less per Activity for the heatmap
- * route write on import. It compares variants of the raster density renderer, prints a results table with
+ * under 300 ms at p95 for a cold tile up to z12 and under 600 ms from z13, under about 500 KB per tile, and about
+ * 5 ms or less per Activity for the heatmap route write on import. It compares variants of the raster density renderer, prints a results table with
  * `EXPLAIN ANALYZE` evidence, and writes it, with sample tiles of each variant to check by eye, to
  * `build/reports/heatmap-performance/`.
+ *
+ * The run fails if the shipped renderer misses a target that passes today: the tile p95 targets (300 ms to z12, 600 ms
+ * for z13-14) on the one-at-a-time tiles with warm PostgreSQL buffers, and the tile size on every zoom. The known
+ * misses stay report-only, marked "known, #122" in the tables, until #122 fixes them: z15 and z16 on warm buffers,
+ * the busiest z13 and z14 tiles with cold buffers, and concurrent load (the per-zoom p95 table shows which zoom
+ * misses). The heatmap route write is report-only too. Timings are only meaningful on an idle machine.
  *
  * `-PheatmapActivities=N` seeds N Activities instead of 10,000.
  */
@@ -73,6 +79,8 @@ class HeatmapPerformanceHarness {
             line()
             line(String.format(Locale.ROOT, "Harness ran in %.0f s.", (System.nanoTime() - started) / 1e9))
         }
+        // After the report is written, so a failing run still leaves its numbers.
+        assertTrue(enforcedMisses.isEmpty(), "Targets missed: ${enforcedMisses.joinToString("; ")}")
     }
 
     private fun routeWrites(
@@ -218,8 +226,10 @@ class HeatmapPerformanceHarness {
                 )} | ${ms(samples.p95 { it.cpuMillis })} | ${databaseCpuMillis?.let(::ms) ?: "n/a"} | " +
                 "${mb(samples.p95 { it.allocatedBytes.toDouble() })} | ${kb(samples.p50 { it.pngBytes.toDouble() })} | " +
                 "${kb(maxBytes.toDouble())} | ${samples.count { it.routesDrawn }} | " +
-                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES)} |",
+                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES, enforced = z <= LAST_ENFORCED_ZOOM)} |",
         )
+        if (maxBytes >= TILE_TARGET_BYTES) enforcedMisses += "z$z max tile ${kb(maxBytes.toDouble())} KB"
+        if (z <= LAST_ENFORCED_ZOOM && p95 >= tileTargetMillis(z)) enforcedMisses += "z$z p95 ${ms(p95)} ms"
     }
 
     /**
@@ -248,7 +258,7 @@ class HeatmapPerformanceHarness {
                 "| z$z | ${samples.size} | ${percentileCells(
                     samples.map { it.wallMillis },
                 )} | ${ms(samples.p95 { it.databaseMillis })} | " +
-                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z))} |",
+                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z), enforced = false)} |",
             )
         }
     }
@@ -291,14 +301,30 @@ class HeatmapPerformanceHarness {
                 "p95 alloc MB | Peak heap MB | Target |",
         )
         line("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
-        listOf(1, 4, 8).forEach { threads ->
-            val run = bench.measureConcurrently(bench.renderer, tiles, threads)
+        val runs = listOf(1, 4, 8).map { threads -> threads to bench.measureConcurrently(bench.renderer, tiles, threads) }
+        runs.forEach { (threads, run) ->
             line(
                 "| $threads | ${tiles.size} | ${ms(run.wallMillis / 1000)} | ${ms(tiles.size / (run.wallMillis / 1000))} | " +
                     "${percentileCells(run.samples.map { it.wallMillis })} | ${ms(run.samples.p95 { it.cpuMillis })} | " +
                     "${ms(run.drawPoolCpuMillis / 1000)} | ${run.databaseCpuMillis?.let { ms(it / 1000) } ?: "n/a"} | " +
                     "${mb(run.samples.p95 { it.allocatedBytes.toDouble() })} | ${mb(run.peakHeapBytes.toDouble())} | " +
-                    "${verdict(meetsTileTargets(run.samples))} |",
+                    "${verdict(meetsTileTargets(run.samples), enforced = false)} |",
+            )
+        }
+        val zooms = tiles.map { it.z }.distinct().sorted()
+        line()
+        line("p95 ms per zoom of those tiles (target p95 < 300 ms to z12, < 600 ms from z13), which zoom misses:")
+        line()
+        line("| Threads | " + zooms.joinToString(" | ") { "z$it p95 ms" } + " |")
+        line("|---:|" + zooms.joinToString("") { "---:|" })
+        runs.forEach { (threads, run) ->
+            val byZoom = run.samples.groupBy { it.tile.z }
+            line(
+                "| $threads | " +
+                    zooms.joinToString(" | ") { z ->
+                        val p95 = byZoom.getValue(z).p95 { it.wallMillis }
+                        if (p95 < tileTargetMillis(z)) ms(p95) else "**${ms(p95)}**"
+                    } + " |",
             )
         }
     }
@@ -381,6 +407,9 @@ class HeatmapPerformanceHarness {
 
     private val notes = mutableListOf<String>()
 
+    /** Misses of targets that pass today; the run fails on any. Misses tracked in #122 are not added. */
+    private val enforcedMisses = mutableListOf<String>()
+
     private fun flushNotes() {
         if (notes.isEmpty()) return
         line()
@@ -406,6 +435,10 @@ class HeatmapPerformanceHarness {
         private const val TILE_TARGET_MILLIS = 300.0
         private const val STREET_TILE_TARGET_MILLIS = 600.0
         private const val STREET_ZOOM = 13
+
+        // Asserted on warm buffers up to here. z15 and z16 (and cold buffers and concurrent load from z13) miss today:
+        // #122 tracks them, so they are reported, not asserted.
+        private const val LAST_ENFORCED_ZOOM = 14
 
         private fun tileTargetMillis(z: Int) = if (z < STREET_ZOOM) TILE_TARGET_MILLIS else STREET_TILE_TARGET_MILLIS
 
@@ -518,6 +551,13 @@ class HeatmapPerformanceHarness {
 
         private fun mb(bytes: Double) = String.format(Locale.ROOT, "%.1f", bytes / (1024 * 1024))
 
-        private fun verdict(met: Boolean) = if (met) "met" else "**MISSED**"
+        private fun verdict(
+            met: Boolean,
+            enforced: Boolean = true,
+        ) = when {
+            met -> "met"
+            enforced -> "**MISSED**"
+            else -> "**MISSED** (known, #122)"
+        }
     }
 }

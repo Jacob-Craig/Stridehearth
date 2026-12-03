@@ -262,6 +262,7 @@ class RaceSplitPlannerTest {
             plan.splits.forEach {
                 assertEquals(0.0, it.elevationGainM!!, 1e-9)
                 assertEquals(0.0, it.elevationLossM!!, 1e-9)
+                assertEquals(0.0, it.avgGradePct!!, 0.1)
             }
         }
 
