@@ -2,7 +2,8 @@
 
 **Date:** 2026-11-03  
 **Status:** Research & Architectural Evaluation  
-**Target Stack:** Vite 6 + React 19 + TypeScript + TanStack Router + TanStack Query + Tailwind CSS v4 + Radix UI / shadcn/ui + MapLibre GL JS v5 + uPlot v1.6 + OpenAPI/Zod Codegen  
+**Currency note (2026-12):** Written against Vite 6. The shipped stack is Vite 8, `@vitejs/plugin-react` 6 and Babel 8. Since Vite 8 the plugin no longer runs Babel itself, so the React Compiler is wired as `babel({ presets: [reactCompilerPreset()] })` from `@rolldown/plugin-babel` in `frontend/vite.config.ts` (preset imported from `@vitejs/plugin-react`), not as a `babel.plugins` option of `react()`. `npm run build` fails if the production bundle lacks compiler output (`frontend/scripts/check-react-compiler.mjs`). The Node floor is `^22.22.2 || ^24.15.0 || >=26` (`frontend/package.json` `engines`): the toolchain (Babel 8, Vite 8) needs `^22.18 || >=24.11`, and the test deps (`jsdom`, `w3c-xmlserializer`) raise it.  
+**Target Stack:** Vite 8 + React 19 + TypeScript + TanStack Router + TanStack Query + Tailwind CSS v4 + Radix UI / shadcn/ui + MapLibre GL JS v6 + uPlot v1.6 + OpenAPI/Zod Codegen  
 
 ---
 
@@ -321,7 +322,7 @@ To deliver a cohesive light/dark athletic UI:
 
 | Area | Current Implementation (`Thymeleaf + Vanilla JS`) | Target React 19 Architecture (`Vite + TanStack + Tailwind v4`) | Expected Impact |
 | :--- | :--- | :--- | :--- |
-| **Component Memoization** | N/A (Full page reloads) | `babel-plugin-react-compiler` in `vite.config.ts` | Zero manual `useMemo`/`useCallback` boilerplate; automatic fine-grained UI updates. |
+| **Component Memoization** | N/A (Full page reloads) | `babel-plugin-react-compiler` via `@rolldown/plugin-babel` in `vite.config.ts` | Zero manual `useMemo`/`useCallback` boilerplate; automatic fine-grained UI updates. |
 | **Telemetry & Map Scrubbing** | Direct DOM/uPlot/MapLibre calls in `activity-telemetry.js` | `useTelemetryScrubber` imperative bus (`rAF` + `u.setCursor` + `Marker.setLngLat`), bypassing React state | Locked **60–120fps** scrubbing across 9 charts + 3D WebGL map with `< 1ms` JS overhead/frame. |
 | **Route Navigation & Data Fetching** | Sequential HTML load -> JS mount -> `fetch(/telemetry)` | TanStack Router (`defaultPreload: 'intent'`, `defaultViewTransition: true`) + parallel `ensureQueryData` in `loader` | **0ms perceived route transitions**; eliminates telemetry waterfall and layout shift (CLS = 0). |
 | **Large Tables (`/activities/manage`)** | Full DOM render + 5,000 cloned `<input type="hidden">` on Select All | `@tanstack/react-virtual` (`size=all`) + `Set<string>` state + CSS `content-visibility: auto` on chart cards | Constant `~30` mounted row nodes regardless of database size; `< 16ms` INP on batch selection. |

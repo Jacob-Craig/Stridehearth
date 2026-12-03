@@ -1,11 +1,14 @@
 {
   "name": "frontend",
   "private": true,
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/check-react-compiler.mjs",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "format": "biome format --write .",
