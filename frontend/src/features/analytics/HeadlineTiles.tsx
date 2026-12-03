@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type {
   CriticalSpeedResponseDto,
+  IntensityDistribution,
   LoadFocusResponseDto,
   PmcResponseDto,
   RacePrognosisResponseDto,
@@ -10,6 +11,7 @@ import { formatDate } from '../../lib/format';
 import { DISTRIBUTION_LABELS, formatZonedTime } from '../load-focus/loadFocus';
 import type { QueryState } from '../pace-duration/PaceDurationCurve';
 import { formatPdcValue } from '../pace-duration/paceDurationSeries';
+import type { FormZoneId } from '../pmc/formZones';
 import { formatFinishTime } from '../race-prognosis/prognosisSeries';
 import {
   criticalSpeedHeadline,
@@ -27,6 +29,22 @@ export interface HeadlineQueries {
 }
 
 const LINK_CLASS = 'font-semibold text-blue-600 dark:text-blue-400 hover:underline';
+
+/** What each Form Zone means for the athlete today, in a few plain words under the figure. */
+const FORM_ZONE_MEANINGS: Record<FormZoneId, string> = {
+  'high-risk': 'Very tired: ease off.',
+  optimal: 'Building fitness.',
+  grey: 'Neither building fitness nor resting.',
+  fresh: 'Rested and ready to race.',
+  transition: 'Rested so long you are losing fitness.',
+};
+
+/** What each Intensity Distribution label means, in a few plain words under the figure. */
+const DISTRIBUTION_MEANINGS: Record<IntensityDistribution, string> = {
+  POLARIZED: 'Mostly easy, some hard, little in between.',
+  PYRAMIDAL: 'Mostly easy, less threshold, least hard.',
+  THRESHOLD_HEAVY: 'At least as much threshold running as easy.',
+};
 
 /**
  * One compact tile per Analytics chart on the Dashboard: today's headline figure, the chart's one-line
@@ -62,8 +80,11 @@ function FormTile({ pmc }: { pmc: QueryState<PmcResponseDto> }) {
         if (headline.kind === 'none') {
           return (
             <Missing
-              reason="No Training Load yet."
-              fix={{ to: '/settings', label: 'Set your Thresholds' }}
+              reason="No Training Load yet: it needs runs and your Thresholds."
+              fixes={[
+                { to: '/activities/import', label: 'Import a run' },
+                { to: '/settings', label: 'Set your Thresholds' },
+              ]}
             />
           );
         }
@@ -75,6 +96,7 @@ function FormTile({ pmc }: { pmc: QueryState<PmcResponseDto> }) {
                 {headline.zone.label}
               </span>
             </Figure>
+            <Meaning>{FORM_ZONE_MEANINGS[headline.zone.id]}</Meaning>
             <p className="text-xs tabular-nums text-slate-600 dark:text-slate-300">
               Fitness (CTL) {headline.fitness.toFixed(1)}
               {headline.fitnessChange !== null && (
@@ -121,21 +143,25 @@ function FocusTile({ loadFocus }: { loadFocus: QueryState<LoadFocusResponseDto> 
           case 'unzoned':
             return (
               <Missing
-                reason="Not enough zoned running: none in 28 days."
-                fix={{ to: '/settings', label: 'Set your LTHR or threshold pace' }}
+                reason="No zoned running in the last 28 days."
+                fixes={[
+                  { to: '/activities/import', label: 'Import a run with heart rate or GPS' },
+                  { to: '/settings', label: 'Set your threshold heart rate or pace' },
+                ]}
               />
             );
           case 'too-little':
             return (
               <Missing
                 reason={`Not enough zoned running: ${formatZonedTime(headline.zonedSeconds)} of the ${formatZonedTime(headline.minSeconds)} it needs.`}
-                fix={{ to: '/activities/import', label: 'Import more runs' }}
+                fixes={[{ to: '/activities/import', label: 'Import more runs' }]}
               />
             );
           case 'labelled':
             return (
               <>
                 <Figure>{DISTRIBUTION_LABELS[headline.distribution]}</Figure>
+                <Meaning>{DISTRIBUTION_MEANINGS[headline.distribution]}</Meaning>
                 <p className="text-xs tabular-nums text-slate-600 dark:text-slate-300">
                   {formatZonedTime(headline.zonedSeconds)} zoned in 28 days
                 </p>
@@ -163,14 +189,14 @@ function PrognosisTile({ prognosis }: { prognosis: QueryState<RacePrognosisRespo
             return (
               <Missing
                 reason="No prognosis yet: it needs steady runs with heart rate."
-                fix={{ to: '/settings', label: 'Set your max and resting heart rate' }}
+                fixes={[{ to: '/settings', label: 'Set your max and resting heart rate' }]}
               />
             );
           case 'stale':
             return (
               <Missing
                 reason={`No recent qualifying run (last prognosis ${formatDate(headline.lastDay)}).`}
-                fix={{ to: '/activities/import', label: 'Import a recent run' }}
+                fixes={[{ to: '/activities/import', label: 'Import a recent run' }]}
               />
             );
           case 'today':
@@ -217,21 +243,24 @@ function CriticalSpeedTile({
             return (
               <Missing
                 reason={`No model yet: it needs 3 hard efforts of 2–20 min in ${headline.windowDays} days.`}
-                fix={{ to: '/activities/import', label: 'Import runs' }}
+                fixes={[{ to: '/activities/import', label: 'Import runs' }]}
               />
             );
           case 'poor-fit':
             return (
-              <Missing reason="No model yet: your recent 2–20 min efforts don't fit one, often because some weren't all-out." />
+              <Missing
+                reason="No model yet: your 2–20 min efforts don't fit one, often because some weren't all-out."
+                fixes={[{ to: '/activities/import', label: 'Import a hard 3–10 min effort' }]}
+              />
             );
           case 'model':
             return (
-              <Figure>
-                {formatPdcValue('pace', headline.speed)}{' '}
-                <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                  D′ {Math.round(headline.dPrime)} m
-                </span>
-              </Figure>
+              <>
+                <Figure>{formatPdcValue('pace', headline.speed)}</Figure>
+                <p className="text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                  D′ (distance above Critical Speed) {Math.round(headline.dPrime)} m
+                </p>
+              </>
             );
         }
       }}
@@ -304,25 +333,29 @@ function Figure({ children }: { children: ReactNode }) {
   );
 }
 
-/** Why a tile has no figure, and the link that fixes it when there is one. */
-function Missing({
-  reason,
-  fix,
-}: {
-  reason: string;
-  fix?: { to: '/settings' | '/activities/import'; label: string };
-}) {
+/** What the figure above it means, in a few plain words. */
+function Meaning({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-slate-600 dark:text-slate-300">{children}</p>;
+}
+
+interface Fix {
+  readonly to: '/settings' | '/activities/import';
+  readonly label: string;
+}
+
+/** Why a tile has no figure, and the links that fix it when there are any. */
+function Missing({ reason, fixes = [] }: { reason: string; fixes?: readonly Fix[] }) {
   return (
     <p className="text-sm leading-snug text-slate-600 dark:text-slate-300">
       {reason}
-      {fix && (
-        <>
-          {' '}
+      {fixes.map((fix, i) => (
+        <span key={fix.to}>
+          {i === 0 ? ' ' : ' · '}
           <Link to={fix.to} className={LINK_CLASS}>
             {fix.label}
           </Link>
-        </>
-      )}
+        </span>
+      ))}
     </p>
   );
 }

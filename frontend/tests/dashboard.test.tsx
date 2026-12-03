@@ -372,17 +372,24 @@ describe('Dashboard', () => {
       const tile = await findTile('Form today');
       await waitFor(() => expect(within(tile).getByText('-12.3')).toBeInTheDocument());
       expect(within(tile).getByText('Optimal')).toBeInTheDocument();
+      expect(within(tile).getByText('Building fitness.')).toBeInTheDocument();
       expect(tile).toHaveTextContent(
         `Fitness (CTL) ${(weekAgo.ctl + 1.26).toFixed(1)} · ↑up 1.3 in 7 days`,
       );
     });
 
-    it('says why Form is missing and links to Settings when there is no Training Load', async () => {
+    it('says Form needs runs and Thresholds, and links to both', async () => {
       stubDashboardApi([dashboardWith({})]);
       renderApp('/dashboard', runner);
 
       const tile = await findTile('Form today');
-      expect(await within(tile).findByText(/no training load yet/i)).toBeInTheDocument();
+      expect(
+        await within(tile).findByText(/no training load yet: it needs runs and your thresholds/i),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import a run' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
       expect(within(tile).getByRole('link', { name: 'Set your Thresholds' })).toHaveAttribute(
         'href',
         '/settings',
@@ -400,17 +407,25 @@ describe('Dashboard', () => {
 
       const tile = await findTile('Training focus');
       expect(await within(tile).findByText('Threshold-heavy')).toBeInTheDocument();
+      expect(
+        within(tile).getByText('At least as much threshold running as easy.'),
+      ).toBeInTheDocument();
       expect(within(tile).getByText('4 h 10 min zoned in 28 days')).toBeInTheDocument();
     });
 
-    it('says there is not enough zoned running, and links to the fix', async () => {
+    it('says there is no zoned running, and links to both fixes', async () => {
       stubDashboardApi([dashboardWith({})]);
       renderApp('/dashboard', runner);
 
       const unzoned = await findTile('Training focus');
-      expect(await within(unzoned).findByText(/not enough zoned running/i)).toBeInTheDocument();
       expect(
-        within(unzoned).getByRole('link', { name: 'Set your LTHR or threshold pace' }),
+        await within(unzoned).findByText(/no zoned running in the last 28 days/i),
+      ).toBeInTheDocument();
+      expect(
+        within(unzoned).getByRole('link', { name: 'Import a run with heart rate or GPS' }),
+      ).toHaveAttribute('href', '/activities/import');
+      expect(
+        within(unzoned).getByRole('link', { name: 'Set your threshold heart rate or pace' }),
       ).toHaveAttribute('href', '/settings');
     });
 
@@ -483,7 +498,9 @@ describe('Dashboard', () => {
 
       const tile = await findTile('Critical Speed');
       expect(await within(tile).findByText(/04:10 \/km/)).toBeInTheDocument();
-      expect(within(tile).getByText('D′ 240 m')).toBeInTheDocument();
+      expect(
+        within(tile).getByText('D′ (distance above Critical Speed) 240 m'),
+      ).toBeInTheDocument();
     });
 
     it('says a Critical Speed model needs three hard efforts, and links to the fix', async () => {
@@ -510,6 +527,9 @@ describe('Dashboard', () => {
 
       const tile = await findTile('Critical Speed');
       expect(await within(tile).findByText(/don't fit one/)).toBeInTheDocument();
+      expect(
+        within(tile).getByRole('link', { name: 'Import a hard 3–10 min effort' }),
+      ).toHaveAttribute('href', '/activities/import');
     });
 
     it('keeps a failure inside its own tile', async () => {
