@@ -8,6 +8,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -61,6 +63,16 @@ class ParallelTileDrawTest {
         } finally {
             requests.shutdownNow()
         }
+    }
+
+    @Test
+    fun `by default a tile may use half the processors, so one busy tile leaves the rest for other work`() {
+        val processors = Runtime.getRuntime().availableProcessors()
+        TileDrawPool(threads = 0).use { pool ->
+            assertEquals(if (processors >= 2) processors / 2 else 1, pool.threads)
+        }
+        TileDrawPool(threads = 3).use { pool -> assertEquals(3, pool.threads) }
+        assertFailsWith<IllegalArgumentException> { TileDrawPool(threads = -1) }
     }
 
     /**

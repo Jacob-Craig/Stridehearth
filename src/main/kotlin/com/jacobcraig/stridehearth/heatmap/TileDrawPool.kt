@@ -12,6 +12,7 @@ import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,7 +31,8 @@ import kotlin.math.min
  * mask and adds their coverage, in whole 0–255 steps, into its own counts, and the counts are added up at the end.
  * Integer addition does not care about order, so the tile is byte-for-byte the tile drawn on one thread.
  *
- * - **Bounded.** The pool has [threads] − 1 threads for the whole application, so concurrent tiles share them rather
+ * - **Bounded.** By default a tile may use half the available processors ([defaultThreads]), so one busy tile leaves
+ *   CPU for imports and the recompute worker. The pool has [threads] − 1 threads for the whole application, so concurrent tiles share them rather
  *   than each starting its own. Its queue is short and drops what does not fit; a helper that starts after its tile is
  *   done, or finds no free buffer, does nothing. The request's thread draws whatever the helpers do not, so a tile
  *   never waits for a helper to start, and no pool task ever waits on the pool.
@@ -48,14 +50,17 @@ class TileDrawPool internal constructor(
     @Autowired
     constructor(
         @Value("\${stridehearth.heatmap.draw-threads:0}") threads: Int,
-    ) : this(if (threads == 0) Runtime.getRuntime().availableProcessors() else threads, ACTIVITIES_PER_WORKER)
+    ) : this(if (threads == 0) defaultThreads() else threads, ACTIVITIES_PER_WORKER)
 
     init {
-        require(threads >= 1) { "stridehearth.heatmap.draw-threads must be at least 1, or 0 for one per processor, was $threads" }
+        require(threads >= 1) { "stridehearth.heatmap.draw-threads must be at least 1, or 0 for half the processors, was $threads" }
         require(activitiesPerWorker >= 1) { "Activities per worker must be at least 1, was $activitiesPerWorker" }
     }
 
     private val helpers = threads - 1
+
+    /** The pool's threads, so the performance harness can count their CPU time and allocations. */
+    private val poolThreads = CopyOnWriteArrayList<Thread>()
 
     private val executor: ThreadPoolExecutor? =
         if (helpers == 0) {
@@ -68,11 +73,16 @@ class TileDrawPool internal constructor(
                 0,
                 TimeUnit.MILLISECONDS,
                 ArrayBlockingQueue(helpers * QUEUED_PER_THREAD),
-                { task -> Thread(task, "heatmap-draw-${count.incrementAndGet()}").apply { isDaemon = true } },
+                { task ->
+                    Thread(task, "heatmap-draw-${count.incrementAndGet()}").apply { isDaemon = true }.also(poolThreads::add)
+                },
                 // A full queue drops the helper: the request's thread draws its share instead.
                 ThreadPoolExecutor.DiscardPolicy(),
             )
         }
+
+    /** The ids of the pool's live threads; they start on first use, so a tile may start more. */
+    internal fun poolThreadIds(): LongArray = poolThreads.filter { it.isAlive }.map { it.id }.toLongArray()
 
     /** Helpers' buffers not in use; at most [maxBuffers] are ever made. */
     private val freeBuffers = ConcurrentLinkedQueue<WorkerBuffer>()
@@ -289,6 +299,9 @@ class TileDrawPool internal constructor(
 
         /** Helpers queued per pool thread before more are dropped; one waiting per thread is enough to keep it busy. */
         private const val QUEUED_PER_THREAD = 2
+
+        /** The default threads per tile: half the available processors, at least 1. */
+        fun defaultThreads(): Int = max(1, Runtime.getRuntime().availableProcessors() / 2)
 
         /** Draws every tile on the calling thread. */
         val SERIAL = TileDrawPool(threads = 1)

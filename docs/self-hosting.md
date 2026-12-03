@@ -226,7 +226,7 @@ registration.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `STRIDEHEARTH_HEATMAP_DRAW_THREADS` | `0` | How many threads may draw one busy Heatmap tile, counting the request's own. `0` means one per processor the container sees. The threads come from one pool shared by every tile, so concurrent tiles share them. `1` draws every tile on its request's thread alone. Lower it to leave CPU for other work on a shared host. A tile looks the same whatever the setting. |
+| `STRIDEHEARTH_HEATMAP_DRAW_THREADS` | `0` | How many threads may draw one busy Heatmap tile, counting the request's own. `0` means half the processors the container sees, at least 1, so one busy tile leaves CPU for imports and other work. The threads come from one pool shared by every tile, so concurrent tiles share them. `1` draws every tile on its request's thread alone. Lower it to leave CPU for other work on a shared host. A tile looks the same whatever the setting. |
 
 ## External weather (optional)
 

@@ -161,8 +161,8 @@ class HeatmapPerformanceHarness {
         line(
             "Each tile is rendered once here: there is no tile cache, so every render is cold for the renderer. PostgreSQL is " +
                 "not cold: its buffers and the OS cache are warm from seeding, so DB times are optimistic; the next section " +
-                "measures the busiest tiles with cold buffers. DB ms is wall time in statements; JVM CPU ms is the rendering " +
-                "thread's CPU time and alloc MB its allocations, without the draw pool's helpers on busy tiles; " +
+                "measures the busiest tiles with cold buffers. DB ms is wall time in statements; JVM CPU ms is the CPU time of " +
+                "the rendering thread and the draw pool's threads, and alloc MB their allocations; " +
                 "DB CPU ms is PostgreSQL's CPU time from its container's cgroup, over the zoom's tiles, " +
                 "per tile. " +
                 "A spread of $SPREAD tiles per zoom: the busiest half and a random half of the tiles with routes. " +
@@ -281,20 +281,22 @@ class HeatmapPerformanceHarness {
         line(
             "The ${tiles.size} busiest tiles at z3, z8, z13 and z14, rendered on a pool of threads. Peak heap is the whole test " +
                 "JVM's heap in use, garbage included, sampled every 2 ms: an upper bound, not memory per tile. DB CPU s is " +
-                "PostgreSQL's CPU time over the whole run, from its container's cgroup.",
+                "PostgreSQL's CPU time over the whole run, from its container's cgroup. JVM CPU ms and alloc MB are each " +
+                "tile's rendering thread only: the draw pool's threads serve every tile at once, so their CPU time is " +
+                "given for the whole run as Draw pool CPU s.",
         )
         line()
         line(
-            "| Threads | Tiles | Wall s | Tiles/s | p50 ms | p95 ms | max ms | p95 JVM CPU ms | DB CPU s | p95 alloc MB | " +
-                "Peak heap MB | Target |",
+            "| Threads | Tiles | Wall s | Tiles/s | p50 ms | p95 ms | max ms | p95 JVM CPU ms | Draw pool CPU s | DB CPU s | " +
+                "p95 alloc MB | Peak heap MB | Target |",
         )
-        line("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+        line("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
         listOf(1, 4, 8).forEach { threads ->
             val run = bench.measureConcurrently(bench.renderer, tiles, threads)
             line(
                 "| $threads | ${tiles.size} | ${ms(run.wallMillis / 1000)} | ${ms(tiles.size / (run.wallMillis / 1000))} | " +
                     "${percentileCells(run.samples.map { it.wallMillis })} | ${ms(run.samples.p95 { it.cpuMillis })} | " +
-                    "${run.databaseCpuMillis?.let { ms(it / 1000) } ?: "n/a"} | " +
+                    "${ms(run.drawPoolCpuMillis / 1000)} | ${run.databaseCpuMillis?.let { ms(it / 1000) } ?: "n/a"} | " +
                     "${mb(run.samples.p95 { it.allocatedBytes.toDouble() })} | ${mb(run.peakHeapBytes.toDouble())} | " +
                     "${verdict(meetsTileTargets(run.samples))} |",
             )
