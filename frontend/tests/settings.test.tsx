@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AthleteThresholdsResponseDto, UserResponseDto } from '../src/api/generated/types.gen';
 import { currentUserQueryOptions } from '../src/auth/AuthContext';
 import { formatPace, parsePace } from '../src/features/settings/pace';
+import { THRESHOLD_GUIDE } from '../src/features/settings/thresholdGuide';
 import { createAppRouter } from '../src/router';
 
 const runner: UserResponseDto = {
@@ -145,8 +146,9 @@ describe('Settings', () => {
     renderAt('/settings', runner);
 
     expect(await screen.findByText(/no thresholds recorded yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/record an lthr to see your heart-rate zones/i)).toBeInTheDocument();
-    expect(screen.getByText(/record a threshold pace to see your pace zones/i)).toBeInTheDocument();
+    const zones = screen.getByRole('region', { name: 'Zones' });
+    expect(zones).toHaveTextContent(/heart-rate zones need your lthr \(lactate-threshold/i);
+    expect(zones).toHaveTextContent(/pace zones need your threshold pace\. how to measure/i);
     expect(screen.queryByRole('region', { name: /suggested updates/i })).not.toBeInTheDocument();
   });
 
@@ -332,7 +334,7 @@ describe('Settings', () => {
     renderAt('/settings', runner);
 
     const suggestions = await screen.findByRole('region', { name: /suggested updates/i });
-    expect(within(suggestions).getByText(/Critical Speed/)).toBeInTheDocument();
+    expect(suggestions).toHaveTextContent('· Critical Speed');
     expect(within(suggestions).queryByText(/CRITICAL_SPEED/)).not.toBeInTheDocument();
   });
 
@@ -396,5 +398,129 @@ describe('Settings', () => {
 
     await screen.findByRole('heading', { name: 'Settings', level: 1 });
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/athlete/time-zone')).toBe(false);
+  });
+});
+
+describe('Threshold guide', () => {
+  it.each(Object.values(THRESHOLD_GUIDE))(
+    '$label has a short definition, a measurement hint and what it unlocks',
+    (guide) => {
+      expect(guide.whatItIs.split(/\s+/).length).toBeLessThanOrEqual(20);
+      expect(guide.howToMeasure.split(/\s+/).length).toBeLessThanOrEqual(30);
+      expect(guide.unlocks.length).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe('Settings explains Thresholds and Zones', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+  });
+
+  it('marks each Threshold name as a Term and says what an unset one unlocks', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: populated }) });
+    renderAt('/settings', runner);
+
+    const card = await screen.findByRole('region', { name: 'Thresholds' });
+    for (const name of ['LTHR', 'Max HR', 'Resting HR', 'Threshold pace', 'Critical power']) {
+      expect(within(card).getByRole('button', { name })).toHaveAccessibleDescription();
+    }
+    expect(within(card).getByText('170 bpm')).toBeInTheDocument();
+    expect(within(card).getAllByText(/not set: unlocks your vo2max, race prognosis/i)).toHaveLength(
+      2,
+    );
+    expect(within(card).getByText(/not set: unlocks power training load/i)).toBeInTheDocument();
+    expect(within(card).queryByText(/not set: unlocks heart-rate zones/i)).not.toBeInTheDocument();
+  });
+
+  it('explains what each Threshold unlocks behind "How to read this"', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
+    renderAt('/settings', runner);
+    const user = userEvent.setup();
+
+    const card = await screen.findByRole('region', { name: 'Thresholds' });
+    const toggle = within(card).getByRole('button', { name: 'How to read this' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+
+    const panel = document.getElementById(toggle.getAttribute('aria-controls')!);
+    expect(panel).toHaveTextContent(/max hr and resting hr: your vo2max/i);
+    expect(panel).toHaveTextContent(/field tests/i);
+  });
+
+  it('changes the measuring hint with the selected Threshold', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
+    renderAt('/settings', runner);
+    const user = userEvent.setup();
+
+    const value = await screen.findByLabelText(/value \(bpm\)/i);
+    expect(value).toHaveAccessibleDescription(
+      `How to measure: ${THRESHOLD_GUIDE.LTHR.howToMeasure}`,
+    );
+    expect(screen.getByLabelText('Effective from')).toHaveAccessibleDescription(
+      'The date this became true. Analytics from this date on are recalculated.',
+    );
+
+    await user.selectOptions(screen.getByLabelText('Threshold'), 'THRESHOLD_PACE');
+    expect(screen.getByLabelText(/pace \(min:sec per km\)/i)).toHaveAccessibleDescription(
+      `How to measure: ${THRESHOLD_GUIDE.THRESHOLD_PACE.howToMeasure}`,
+    );
+  });
+
+  it('"Add LTHR" in the empty heart-rate Zones selects LTHR and focuses its value', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
+    renderAt('/settings', runner);
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText('Threshold'), 'MAX_HR');
+    await user.click(screen.getByRole('button', { name: 'Add LTHR' }));
+
+    expect(screen.getByLabelText('Threshold')).toHaveValue('LTHR');
+    expect(screen.getByLabelText(/value \(bpm\)/i)).toHaveFocus();
+  });
+
+  it('"Add threshold pace" in the empty pace Zones selects it and focuses its value', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
+    renderAt('/settings', runner);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Add threshold pace' }));
+
+    expect(screen.getByLabelText('Threshold')).toHaveValue('THRESHOLD_PACE');
+    expect(screen.getByLabelText(/pace \(min:sec per km\)/i)).toHaveFocus();
+  });
+
+  it('gives each Zone its purpose and explains Seiler zones', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: populated }) });
+    renderAt('/settings', runner);
+
+    const hrZones = await screen.findByRole('table', { name: /heart-rate zones/i });
+    const purposes = within(hrZones)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[2]?.textContent);
+    expect(purposes).toEqual([
+      'Recovery',
+      'Aerobic endurance',
+      'Tempo',
+      'Just below threshold',
+      'Hard intervals',
+    ]);
+    expect(within(hrZones).getByRole('button', { name: 'Seiler zone' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /seiler zones group the five into easy \(1\), threshold \(2\) and hard \(3\)/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says where suggested updates come from', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: populated }) });
+    renderAt('/settings', runner);
+
+    const suggestions = await screen.findByRole('region', { name: /suggested updates/i });
+    expect(suggestions).toHaveTextContent(/suggested from your recent hard efforts/i);
+    expect(suggestions).toHaveTextContent(/won.t suggest a value within 3% of it again/i);
   });
 });
