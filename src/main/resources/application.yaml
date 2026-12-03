@@ -64,6 +64,7 @@ stridehearth:
     provider: none
   # How many threads may draw one busy Heatmap tile, counting the request's own (#122, ADR-0008). They come from one
   # pool shared by every tile. 0 means half the available processors, at least 1; 1 draws every tile on the request's thread alone.
+  # More than the available processors is capped at them, with a warning.
   heatmap:
     draw-threads: 0
   storage:

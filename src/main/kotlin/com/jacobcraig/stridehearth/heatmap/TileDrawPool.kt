@@ -1,5 +1,6 @@
 package com.jacobcraig.stridehearth.heatmap
 
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -16,6 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
@@ -39,18 +41,22 @@ import kotlin.math.min
  * - **Small tiles stay on one thread.** A tile gets one worker per [activitiesPerWorker] Activities, so it is drawn on
  *   several threads only from twice that.
  * - **Memory.** A helper's buffers (a canvas mask and its counts, about 1.5 MB) are reused across tiles, and there are
- *   at most two per pool thread, made on first use.
+ *   at most two per pool thread, made on first use. A configured thread count above the available processors is capped
+ *   at them ([configuredThreads]), so a typo cannot make hundreds of threads and buffers. A helper that cannot make a
+ *   buffer (out of memory) does nothing, as one that finds none free does.
  */
 @Component
 class TileDrawPool internal constructor(
     /** How many threads may draw one tile, counting the request's own; 1 draws every tile on the request's thread. */
     val threads: Int,
     private val activitiesPerWorker: Int,
+    /** Makes a helper's buffers; tests replace it to fail as an allocation can. */
+    private val newBuffer: () -> WorkerBuffer = ::WorkerBuffer,
 ) : AutoCloseable {
     @Autowired
     constructor(
         @Value("\${stridehearth.heatmap.draw-threads:0}") threads: Int,
-    ) : this(if (threads == 0) defaultThreads() else threads, ACTIVITIES_PER_WORKER)
+    ) : this(configuredThreads(threads, Runtime.getRuntime().availableProcessors()), ACTIVITIES_PER_WORKER)
 
     init {
         require(threads >= 1) { "stridehearth.heatmap.draw-threads must be at least 1, or 0 for half the processors, was $threads" }
@@ -74,7 +80,9 @@ class TileDrawPool internal constructor(
                 TimeUnit.MILLISECONDS,
                 ArrayBlockingQueue(helpers * QUEUED_PER_THREAD),
                 { task ->
-                    Thread(task, "heatmap-draw-${count.incrementAndGet()}").apply { isDaemon = true }.also(poolThreads::add)
+                    // A thread that died is replaced; forget it so the list stays at the pool's size.
+                    poolThreads.removeIf { !it.isAlive }
+                    Thread(task, "$THREAD_PREFIX${count.incrementAndGet()}").apply { isDaemon = true }.also(poolThreads::add)
                 },
                 // A full queue drops the helper: the request's thread draws its share instead.
                 ThreadPoolExecutor.DiscardPolicy(),
@@ -83,6 +91,14 @@ class TileDrawPool internal constructor(
 
     /** The ids of the pool's live threads; they start on first use, so a tile may start more. */
     internal fun poolThreadIds(): LongArray = poolThreads.filter { it.isAlive }.map { it.id }.toLongArray()
+
+    /** How many threads the pool has made and still tracks, live or not. */
+    internal fun trackedPoolThreads(): Int = poolThreads.size
+
+    private val joins = AtomicLong()
+
+    /** How many times a helper has joined a tile to draw, so tests can prove helpers drew and did not always lose the race. */
+    internal fun helperJoins(): Long = joins.get()
 
     /** Helpers' buffers not in use; at most [maxBuffers] are ever made. */
     private val freeBuffers = ConcurrentLinkedQueue<WorkerBuffer>()
@@ -123,6 +139,7 @@ class TileDrawPool internal constructor(
             release(buffer)
             return
         }
+        joins.incrementAndGet()
         var error: Throwable? = null
         try {
             draw.drawClaimed(buffer.mask, buffer.counts, buffer)
@@ -135,11 +152,24 @@ class TileDrawPool internal constructor(
     private fun borrow(): WorkerBuffer? =
         freeBuffers.poll()
             ?: if (buffersMade.incrementAndGet() <= maxBuffers) {
-                WorkerBuffer()
+                makeBuffer()
             } else {
                 buffersMade.decrementAndGet()
                 freeBuffers.poll()
             }
+
+    /**
+     * A new buffer, or null if there is no memory for one: the slot is given back, so a later helper may try again,
+     * and the pool thread lives on rather than dying with the error. The request's thread draws this helper's share.
+     */
+    private fun makeBuffer(): WorkerBuffer? =
+        try {
+            newBuffer()
+        } catch (e: OutOfMemoryError) {
+            buffersMade.decrementAndGet()
+            log.warn("No memory for a Heatmap draw buffer; the tile is drawn on fewer threads", e)
+            null
+        }
 
     private fun release(buffer: WorkerBuffer) {
         buffer.clear()
@@ -253,7 +283,7 @@ class TileDrawPool internal constructor(
      * A helper's mask and counts, reused across tiles. Only the area it [touched] is added up and cleared, and one
      * that failed part-way is cleared in full.
      */
-    private class WorkerBuffer {
+    internal class WorkerBuffer {
         val mask = BufferedImage(DensityRaster.CANVAS, DensityRaster.CANVAS, BufferedImage.TYPE_BYTE_GRAY)
         val counts = IntArray(DensityRaster.CANVAS * DensityRaster.CANVAS)
         private var minX = Int.MAX_VALUE
@@ -288,6 +318,11 @@ class TileDrawPool internal constructor(
     }
 
     companion object {
+        private val log = LoggerFactory.getLogger(TileDrawPool::class.java)
+
+        /** The name of every pool thread starts with this. */
+        internal const val THREAD_PREFIX = "heatmap-draw-"
+
         /**
          * A tile gets one worker per this many Activities, so it is drawn on several threads only from twice this many.
          * Handing a share to a helper costs about a millisecond at most (adding up and clearing its counts over the
@@ -302,6 +337,30 @@ class TileDrawPool internal constructor(
 
         /** The default threads per tile: half the available processors, at least 1. */
         fun defaultThreads(): Int = max(1, Runtime.getRuntime().availableProcessors() / 2)
+
+        /**
+         * The threads per tile for `stridehearth.heatmap.draw-threads` set to [configured] on a host with [processors]:
+         * 0 means [defaultThreads]' half of them, and more than [processors] is capped at [processors] with a warning,
+         * since more threads cannot draw faster and each helper may hold two 1.5 MB buffers. A negative value is left
+         * for the pool to reject.
+         */
+        internal fun configuredThreads(
+            configured: Int,
+            processors: Int,
+        ): Int =
+            when {
+                configured == 0 -> max(1, processors / 2)
+                configured > processors -> {
+                    log.warn(
+                        "stridehearth.heatmap.draw-threads is {}, more than the {} available processors; using {}",
+                        configured,
+                        processors,
+                        processors,
+                    )
+                    processors
+                }
+                else -> configured
+            }
 
         /** Draws every tile on the calling thread. */
         val SERIAL = TileDrawPool(threads = 1)
