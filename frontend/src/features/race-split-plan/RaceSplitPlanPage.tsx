@@ -60,6 +60,8 @@ export function RaceSplitPlanPage({ userId, activity }: RaceSplitPlanPageProps) 
     course?.elevationGainM != null
       ? Math.min(MAX_PROGNOSIS_CLIMB_M, Math.round(course.elevationGainM))
       : undefined;
+  // Query the prognosis with the climb ALONE: predictedGoal assumes courseFactor = 1 + 4 × climb / raceM, so
+  // adding any other Course Derating input (e.g. temperature) here would silently skew the suggested goal.
   const prognosis = useQuery({
     ...racePrognosisQueryOptions(userId, climbM ? { elevationGainM: climbM } : {}),
     enabled: course !== undefined,

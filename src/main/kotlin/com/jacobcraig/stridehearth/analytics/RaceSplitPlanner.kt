@@ -1,6 +1,7 @@
 package com.jacobcraig.stridehearth.analytics
 
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * One **Split** of a **Race Split Plan**: the stretch of the course from [startM] to [endM] metres and the time it
@@ -254,11 +255,11 @@ object RaceSplitPlanner {
                 val climb = DoubleArray(alt.size)
                 for (j in 0..turns.first()) climb[j] = alt[turns.first()]
                 for ((from, to) in turns.zipWithNext()) {
-                    val low = minOf(alt[from], alt[to])
-                    val high = maxOf(alt[from], alt[to])
+                    val low = min(alt[from], alt[to])
+                    val high = max(alt[from], alt[to])
                     val rising = alt[to] >= alt[from]
                     for (j in from + 1..to) {
-                        val extreme = if (rising) max(climb[j - 1], alt[j]) else minOf(climb[j - 1], alt[j])
+                        val extreme = if (rising) max(climb[j - 1], alt[j]) else min(climb[j - 1], alt[j])
                         climb[j] = extreme.coerceIn(low, high)
                     }
                 }
