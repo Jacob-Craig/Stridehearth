@@ -95,6 +95,8 @@ class CriticalSpeedApiIntegrationTest {
     /** Fixes "now" a moment before UTC midnight, as the Peak Effort endpoint's test does. */
     @TestConfiguration(proxyBeanMethods = false)
     class FixedClock {
+        // Audit (#102): no path in the athlete package dates anything from LocalDate.now() or SQL now(); only the unread
+        // computed_at/created_at defaults use the wall clock. The fixed Clock bean is the one source of "today".
         @Bean
         @Primary
         fun fixedClock(): Clock = Clock.fixed(Instant.parse("2026-03-01T23:59:59.950Z"), ZoneOffset.UTC)

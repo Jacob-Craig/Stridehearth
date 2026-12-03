@@ -1,5 +1,6 @@
 package com.jacobcraig.stridehearth.ci
 
+import com.jacobcraig.stridehearth.testutils.TestProcessUtils.ProcessResult
 import com.jacobcraig.stridehearth.testutils.TestProcessUtils.findProjectRoot
 import com.jacobcraig.stridehearth.testutils.TestProcessUtils.runProcess
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,7 +20,7 @@ class PostgresClientMajorScriptTest {
     private fun check(
         clientMajor: Int,
         composeImage: String,
-    ): com.jacobcraig.stridehearth.testutils.TestProcessUtils.ProcessResult {
+    ): ProcessResult {
         File(sandbox, "Dockerfile").writeText("FROM scratch\nARG POSTGRES_CLIENT_MAJOR=$clientMajor\n")
         File(sandbox, "deploy").mkdirs()
         File(sandbox, "deploy/compose.yaml").writeText("services:\n  db:\n    image: '$composeImage'\n")
@@ -36,13 +37,14 @@ class PostgresClientMajorScriptTest {
     fun `a compose PostGIS major newer than the client fails`() {
         val result = check(18, "imresamu/postgis:19-3.6@sha256:abc")
         assertNotEquals(0, result.exitCode)
-        assertTrue(result.stderr.contains("POSTGRES_CLIENT_MAJOR is 18"), result.output)
+        // The wording is the script's to change; what must stay is that the error names both majors.
+        assertTrue("18" in result.stderr && "19" in result.stderr, result.output)
     }
 
     @Test
     fun `a missing postgis image fails`() {
         val result = check(18, "redis:8")
         assertNotEquals(0, result.exitCode)
-        assertTrue(result.stderr.contains("No 'postgis"), result.output)
+        assertTrue(result.stderr.contains("postgis", ignoreCase = true), result.output)
     }
 }

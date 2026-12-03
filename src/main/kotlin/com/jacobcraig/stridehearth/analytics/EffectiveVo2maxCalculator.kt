@@ -2,6 +2,7 @@ package com.jacobcraig.stridehearth.analytics
 
 import com.jacobcraig.stridehearth.activities.BenchmarkDistance
 import java.time.LocalDate
+import java.util.concurrent.atomic.LongAdder
 
 /** A Run with a **VO2max Estimate**: [raw] ml/kg/min over [movingSeconds] of Moving Time on athlete-local [day]. */
 data class EstimatedRun(
@@ -19,7 +20,16 @@ data class CalibrationCandidate(
     val elapsedSeconds: Double,
 ) {
     /** The Daniels VDOT of the effort. */
-    val vdot: Double get() = DanielsVdot.vdot(benchmarkDistance.distanceMeters, elapsedSeconds)
+    val vdot: Double
+        get() {
+            vdotEvaluations.increment()
+            return DanielsVdot.vdot(benchmarkDistance.distanceMeters, elapsedSeconds)
+        }
+
+    companion object {
+        /** Work counter: how often a VDOT was computed. `SeriesScalingTest` bounds it instead of wall time (#102). */
+        internal val vdotEvaluations = LongAdder()
+    }
 }
 
 /** The Best Effort a **Correction Factor** came from. */
