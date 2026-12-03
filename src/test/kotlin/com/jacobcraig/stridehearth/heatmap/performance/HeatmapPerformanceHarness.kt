@@ -25,10 +25,10 @@ import kotlin.test.assertTrue
  * `build/reports/heatmap-performance/`.
  *
  * The run fails if the shipped renderer misses a target that passes today: the tile p95 targets (300 ms to z12, 600 ms
- * for z13-14) on the one-at-a-time tiles with warm PostgreSQL buffers, and the tile size on every zoom. The known
- * misses stay report-only, marked "known, #122" in the tables, until #122 fixes them: z15 and z16 on warm buffers,
- * the busiest z13 and z14 tiles with cold buffers, and concurrent load (the per-zoom p95 table shows which zoom
- * misses). The heatmap route write is report-only too. Timings are only meaningful on an idle machine.
+ * from z13) on the one-at-a-time tiles at every zoom, with warm and with cold PostgreSQL buffers, and the tile size on
+ * every zoom. #122's multi-threaded draw brought z15, z16 and the cold-buffer z13 and z14 tiles under target, in three
+ * idle-machine runs out of three. Concurrent load still misses and stays report-only, marked "known, #122" in the
+ * tables (the per-zoom p95 table shows which zoom misses). The heatmap route write is report-only too. Timings are only meaningful on an idle machine.
  *
  * `-PheatmapActivities=N` seeds N Activities instead of 10,000.
  */
@@ -226,10 +226,10 @@ class HeatmapPerformanceHarness {
                 )} | ${ms(samples.p95 { it.cpuMillis })} | ${databaseCpuMillis?.let(::ms) ?: "n/a"} | " +
                 "${mb(samples.p95 { it.allocatedBytes.toDouble() })} | ${kb(samples.p50 { it.pngBytes.toDouble() })} | " +
                 "${kb(maxBytes.toDouble())} | ${samples.count { it.routesDrawn }} | " +
-                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES, enforced = z <= LAST_ENFORCED_ZOOM)} |",
+                "${verdict(p95 < tileTargetMillis(z) && maxBytes < TILE_TARGET_BYTES)} |",
         )
         if (maxBytes >= TILE_TARGET_BYTES) enforcedMisses += "z$z max tile ${kb(maxBytes.toDouble())} KB"
-        if (z <= LAST_ENFORCED_ZOOM && p95 >= tileTargetMillis(z)) enforcedMisses += "z$z p95 ${ms(p95)} ms"
+        if (p95 >= tileTargetMillis(z)) enforcedMisses += "z$z p95 ${ms(p95)} ms"
     }
 
     /**
@@ -258,8 +258,9 @@ class HeatmapPerformanceHarness {
                 "| z$z | ${samples.size} | ${percentileCells(
                     samples.map { it.wallMillis },
                 )} | ${ms(samples.p95 { it.databaseMillis })} | " +
-                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z), enforced = false)} |",
+                    "$buffersLeft | ${verdict(p95 < tileTargetMillis(z))} |",
             )
+            if (p95 >= tileTargetMillis(z)) enforcedMisses += "z$z cold buffers p95 ${ms(p95)} ms"
         }
     }
 
@@ -407,7 +408,7 @@ class HeatmapPerformanceHarness {
 
     private val notes = mutableListOf<String>()
 
-    /** Misses of targets that pass today; the run fails on any. Misses tracked in #122 are not added. */
+    /** Misses of targets that pass today; the run fails on any. Concurrent-load misses are not added. */
     private val enforcedMisses = mutableListOf<String>()
 
     private fun flushNotes() {
@@ -435,10 +436,6 @@ class HeatmapPerformanceHarness {
         private const val TILE_TARGET_MILLIS = 300.0
         private const val STREET_TILE_TARGET_MILLIS = 600.0
         private const val STREET_ZOOM = 13
-
-        // Asserted on warm buffers up to here. z15 and z16 (and cold buffers and concurrent load from z13) miss today:
-        // #122 tracks them, so they are reported, not asserted.
-        private const val LAST_ENFORCED_ZOOM = 14
 
         private fun tileTargetMillis(z: Int) = if (z < STREET_ZOOM) TILE_TARGET_MILLIS else STREET_TILE_TARGET_MILLIS
 
