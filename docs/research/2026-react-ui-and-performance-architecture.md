@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-03  
 **Status:** Research & Architectural Evaluation  
-**Currency note (2026-12):** Written against Vite 6. The shipped stack is Vite 8, `@vitejs/plugin-react` 6 and Babel 8. Since Vite 8 the plugin no longer runs Babel itself, so the React Compiler is wired as `babel({ presets: [reactCompilerPreset()] })` from `@rolldown/plugin-babel` in `frontend/vite.config.ts` (preset imported from `@vitejs/plugin-react`), not as a `babel.plugins` option of `react()`. `npm run build` fails if the production bundle lacks compiler output (`frontend/scripts/check-react-compiler.mjs`). The Node floor is `^22.18 || >=24.11` (`frontend/package.json` `engines`).  
+**Currency note (2026-12):** Written against Vite 6. The shipped stack is Vite 8, `@vitejs/plugin-react` 6 and Babel 8. Since Vite 8 the plugin no longer runs Babel itself, so the React Compiler is wired as `babel({ presets: [reactCompilerPreset()] })` from `@rolldown/plugin-babel` in `frontend/vite.config.ts` (preset imported from `@vitejs/plugin-react`), not as a `babel.plugins` option of `react()`. `npm run build` fails if the production bundle lacks compiler output (`frontend/scripts/check-react-compiler.mjs`). The Node floor is `^22.22.2 || ^24.15.0 || >=26` (`frontend/package.json` `engines`): the toolchain (Babel 8, Vite 8) needs `^22.18 || >=24.11`, and the test deps (`jsdom`, `w3c-xmlserializer`) raise it.  
 **Target Stack:** Vite 8 + React 19 + TypeScript + TanStack Router + TanStack Query + Tailwind CSS v4 + Radix UI / shadcn/ui + MapLibre GL JS v6 + uPlot v1.6 + OpenAPI/Zod Codegen  
 
 ---
