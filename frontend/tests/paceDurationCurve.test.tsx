@@ -133,7 +133,7 @@ function stubApi(
 
 function renderDashboard() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const history = createMemoryHistory({ initialEntries: ['/dashboard'] });
+  const history = createMemoryHistory({ initialEntries: ['/analytics/performance'] });
   const router = createAppRouter(
     { queryClient, auth: { user: runner, isLoading: false } },
     history,
@@ -306,7 +306,7 @@ describe('Pace-Duration Curve', () => {
     expect(paceDurationCharts.live()[0]!.options.theme).toBe('dark');
   });
 
-  it('shows an error in its own section, and keeps the Dashboard, when the peaks cannot be loaded', async () => {
+  it('shows an error in its own section, and keeps the page, when the peaks cannot be loaded', async () => {
     stubApi(500);
     renderDashboard();
 
@@ -314,7 +314,8 @@ describe('Pace-Duration Curve', () => {
     const alert = await within(section).findByRole('alert');
     expect(alert).toHaveTextContent(/pace-duration curve could not be loaded/i);
     expect(alert).toHaveTextContent(/server exploded/i);
-    expect(screen.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Analytics', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Personal Record Progression' })).toBeInTheDocument();
     expect(paceDurationCharts.all).toHaveLength(0);
   });
 });

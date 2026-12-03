@@ -89,7 +89,7 @@ describe('Router & Route Protection', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument();
       expect(screen.getByText('runner_bob')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /manage/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Manage' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument();
     });
   });

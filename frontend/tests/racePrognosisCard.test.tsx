@@ -137,7 +137,7 @@ function renderDashboard() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const history = createMemoryHistory({ initialEntries: ['/dashboard'] });
+  const history = createMemoryHistory({ initialEntries: ['/analytics/racing'] });
   const router = createAppRouter(
     { queryClient, auth: { user: runner, isLoading: false } },
     history,
@@ -301,7 +301,8 @@ describe('Race Prognosis card', () => {
     expect(
       await within(section).findByText(/Your Race Prognosis could not be loaded/),
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Running Personal Records' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Plan a race' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Analytics', level: 1 })).toBeInTheDocument();
   });
 
   it('re-queries with race-day conditions and shows the derated times', async () => {
