@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -207,6 +208,25 @@ class PreMigrationBackupTest {
         assertTrue("PGPASSWORD" !in env, env.toString())
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["secondary", "preferSecondary", "slave", "preferSlave", "PreferSecondary"])
+    fun `several hosts with a replica-first targetServerType are refused, since the dump must come from the primary`(type: String) {
+        val failure =
+            assertFailsWith<BackupFailedException> {
+                PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://a,b/db?targetServerType=$type", "u", "p"))
+            }
+
+        assertTrue("targetServerType=$type" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun `a single host ignores targetServerType`() {
+        val env = PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://a/db?targetServerType=secondary", "u", "p"))
+
+        assertEquals("a", env["PGHOST"])
+        assertTrue("PGTARGETSESSIONATTRS" !in env, env.toString())
+    }
+
     @Test
     fun `ssl=true with the non-validating factory is require, not verify-full`() {
         val url = "jdbc:postgresql://h/db?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory"
@@ -277,9 +297,19 @@ class PreMigrationBackupTest {
                 Arguments.of(
                     "jdbc:postgresql://a:1,b:2/stridehearth",
                     mapOf(
-                        "PGHOST" to "a",
-                        "PGPORT" to "1",
+                        "PGHOST" to "a,b",
+                        "PGPORT" to "1,2",
                         "PGDATABASE" to "stridehearth",
+                        "PGTARGETSESSIONATTRS" to "primary",
+                    ),
+                ),
+                Arguments.of(
+                    "jdbc:postgresql://a,[::2]:2/stridehearth?targetServerType=preferPrimary",
+                    mapOf(
+                        "PGHOST" to "a,::2",
+                        "PGPORT" to ",2",
+                        "PGDATABASE" to "stridehearth",
+                        "PGTARGETSESSIONATTRS" to "primary",
                     ),
                 ),
                 Arguments.of("jdbc:postgresql:///stridehearth", mapOf("PGDATABASE" to "stridehearth")),

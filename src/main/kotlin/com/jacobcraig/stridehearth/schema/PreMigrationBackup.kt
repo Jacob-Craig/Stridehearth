@@ -165,6 +165,22 @@ class PgDumpDumper(
         }
 
         /**
+         * A URL listing several hosts that prefers a standby would have pgjdbc (and Flyway) connect to one, and a dump of
+         * a standby can lag the primary. Rather than guess, the backup refuses it.
+         */
+        private fun refuseReplicaFirst(targetServerType: String?) {
+            if (targetServerType == null) return
+            if (REPLICA_FIRST.any { it.equals(targetServerType, ignoreCase = true) }) {
+                throw BackupFailedException(
+                    "the JDBC URL lists several hosts with targetServerType=$targetServerType, but the backup must come " +
+                        "from the primary the migrations run on. Use targetServerType=primary, or list only the primary.",
+                )
+            }
+        }
+
+        private val REPLICA_FIRST = listOf("secondary", "preferSecondary", "slave", "preferSlave")
+
+        /**
          * The `PG*` variables for [connection]. Understood from the JDBC URL: host, port, database, `user`,
          * `password`, `ssl=true` and `sslmode` (to PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey`. Everything
          * else (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The
@@ -187,14 +203,18 @@ class PgDumpDumper(
             val userInfo = authority.substringBeforeLast('@', "")
             val authorityUser = userInfo.substringBefore(':').takeIf { it.isNotEmpty() }?.let(::decode)
             val authorityPassword = if (':' in userInfo) decode(userInfo.substringAfter(':')) else null
-            // Several hosts may be listed (failover); the first is dumped.
-            val first = authority.substringAfterLast('@').substringBefore(',')
-            val (host, port) =
-                if (first.startsWith("[")) {
-                    first.substringAfter('[').substringBefore(']') to first.substringAfter(']', "").removePrefix(":")
-                } else {
-                    first.substringBefore(':') to first.substringAfter(':', "")
+            // Several hosts may be listed (failover). libpq takes them as comma-separated lists, an empty port being
+            // the default one.
+            val hostPorts =
+                authority.substringAfterLast('@').split(',').map { entry ->
+                    if (entry.startsWith("[")) {
+                        entry.substringAfter('[').substringBefore(']') to entry.substringAfter(']', "").removePrefix(":")
+                    } else {
+                        entry.substringBefore(':') to entry.substringAfter(':', "")
+                    }
                 }
+            val host = hostPorts.joinToString(",") { it.first }.takeIf { hostPorts.any { (h, _) -> h.isNotEmpty() } }.orEmpty()
+            val port = hostPorts.joinToString(",") { it.second }.takeIf { hostPorts.any { (_, p) -> p.isNotEmpty() } }.orEmpty()
             val params =
                 (uri.rawQuery ?: "")
                     .split('&')
@@ -202,6 +222,8 @@ class PgDumpDumper(
                     .associate { decode(it.substringBefore('=')) to decode(it.substringAfter('=', "")) }
             val database = decode(uri.rawPath.orEmpty().removePrefix("/"))
             val sslMode = params["sslmode"] ?: sslModeFromSslParameter(params)
+            val severalHosts = hostPorts.size > 1
+            if (severalHosts) refuseReplicaFirst(params["targetServerType"])
             return buildMap {
                 if (host.isNotEmpty()) put("PGHOST", host)
                 if (port.isNotEmpty()) put("PGPORT", port)
@@ -212,6 +234,8 @@ class PgDumpDumper(
                 params["sslrootcert"]?.let { put("PGSSLROOTCERT", it) }
                 params["sslcert"]?.let { put("PGSSLCERT", it) }
                 params["sslkey"]?.let { put("PGSSLKEY", it) }
+                // The dump must come from the primary the migrations are about to run on, never a lagging standby.
+                if (severalHosts) put("PGTARGETSESSIONATTRS", "primary")
             }
         }
     }
