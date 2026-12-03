@@ -153,8 +153,9 @@ class DerivedDataRefresh(
             val analysis = analyse(activity, details = null, thresholds)
             val metrics = analysis?.thresholdDependent ?: noActivityDetails(activity)
             // Thresholds change the evidence, not the Moving Time the neighbours' medians are made of.
-            val type = workoutType(activity, analysis)
-            if (derivedMetricsRepository.updateThresholdDependent(activity.id!!, DERIVED_DATA_VERSION, metrics, type)) replaced++
+            val activityId = checkNotNull(activity.id)
+            val type = workoutType(activity, analysis, analysis?.conditions?.withCachedWeather(activityId))
+            if (derivedMetricsRepository.updateThresholdDependent(activityId, DERIVED_DATA_VERSION, metrics, type)) replaced++
             athleteRollups.markDailyLoad(checkNotNull(activity.user.id), activity.startedAt)
         }
         return replaced
@@ -166,17 +167,18 @@ class DerivedDataRefresh(
         thresholds: Thresholds,
         previousStartedAt: Instant?,
     ) {
-        val activityId = activity.id!!
+        val activityId = checkNotNull(activity.id)
         val analysis = analyse(activity, details, thresholds)
         val previousMovingSeconds = derivedMetricsRepository.findRunMetrics(activityId)?.movingSeconds
+        val conditions = analysis?.conditions?.withCachedWeather(activityId)
         derivedMetricsRepository.upsert(
             activityId,
             DERIVED_DATA_VERSION,
             analysis?.gapSpeed,
             analysis?.runMetrics,
             analysis?.thresholdDependent ?: noActivityDetails(activity),
-            analysis?.conditions?.withCachedWeather(activityId),
-            workoutType(activity, analysis),
+            conditions,
+            workoutType(activity, analysis, conditions),
         )
         val userId = checkNotNull(activity.user.id)
         if (previousStartedAt != null) workoutTypeRepository.request(userId, previousStartedAt)
@@ -189,12 +191,16 @@ class DerivedDataRefresh(
 
     /**
      * [activity]'s **Workout Type** from its [analysis]'s evidence, the median Moving Time of the athlete's Runs in the
-     * 28 days before it and the **Race Prognosis** of the day before it (heat-derated for its Ambient Temperature), or
-     * null without evidence (not a Run, or a Run without Grade-Adjusted Pace).
+     * 28 days before it and the **Race Prognosis** of the day before it (heat-derated for the Ambient Temperature of
+     * its [conditions], with cached weather), or null without evidence (not a Run, or a Run without Grade-Adjusted Pace).
+     *
+     * The temperature is rounded to the `REAL` it is stored as, the value [WorkoutTypeReclassifier] reads back, so the
+     * refresh and the worker agree on a Run at the 2% Race boundary.
      */
     private fun workoutType(
         activity: Activity,
         analysis: ActivityAnalysis?,
+        conditions: ActivityConditions?,
     ): WorkoutType? {
         val evidence = analysis?.workoutEvidence ?: return null
         val movingSeconds = analysis.runMetrics?.movingSeconds ?: return null
@@ -202,7 +208,7 @@ class DerivedDataRefresh(
         val (median, runs) = workoutTypeRepository.findMedianMovingSeconds(userId, activity.startedAt)
         val reference =
             racePrognosisService.dayBefore(userId, activity.startedAt)?.let {
-                RaceReference(it.predictions, analysis.conditions.withCachedWeather(activity.id!!).ambientTemperatureC)
+                RaceReference(it.predictions, conditions?.ambientTemperatureC?.toFloat()?.toDouble())
             }
         return WorkoutTypeClassifier.classify(evidence, movingSeconds, median, runs, reference)
     }
@@ -224,7 +230,7 @@ class DerivedDataRefresh(
         details: FitTelemetry?,
         thresholds: Thresholds,
     ): ActivityAnalysis? {
-        val source = details ?: activityDetailsService.findAnalyticsSeries(activity.id!!) ?: return null
+        val source = details ?: activityDetailsService.findAnalyticsSeries(checkNotNull(activity.id)) ?: return null
         return ActivityAnalysis.analyse(source, activity.sport, thresholds.on(activity))
     }
 

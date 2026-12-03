@@ -4,12 +4,14 @@ import com.jacobcraig.stridehearth.analytics.EffectiveVo2maxCalculator
 import com.jacobcraig.stridehearth.analytics.WorkoutEvidence
 import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.analytics.WorkoutTypeClassifier
+import com.jacobcraig.stridehearth.athlete.AthleteTimeZone
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.sql.Types
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 
 /** The Runs a neighbour's change may have reclassified: those of [userId] started in [from, to], served together. */
 data class WorkoutTypeRequest(
@@ -144,14 +146,34 @@ class WorkoutTypeRepository(
 
     /**
      * Appends a request to reclassify [userId]'s Runs whose **Race Prognosis** reference (#84) a change to their daily
-     * fitness from [from] onwards may have moved: the Runs started from [from] until [PROGNOSIS_REACH] after it, as every
-     * input of a day's Effective VO2max and Marathon Shape lies within [EffectiveVo2maxCalculator.LOOKBACK_DAYS] before
-     * it, and a Run is held against the day before it. A null [from] means every day may have changed (a full rebuild).
+     * fitness from [from] onwards may have moved. Every input of a day's Effective VO2max and Marathon Shape lies
+     * within [EffectiveVo2maxCalculator.LOOKBACK_DAYS] days before it, so a change on athlete-local day D moves the
+     * daily fitness of days D to D + LOOKBACK_DAYS, and a Run is held against the day before it: the request covers the
+     * whole local days D to D + [PROGNOSIS_REACH_DAYS] in the **Athlete Time Zone**. A null [from] means every day may
+     * have changed (a full rebuild).
+     *
+     * The zone is read here, outside the rollup lock; a concurrent time-zone change marks the rollups stale, and their
+     * full rebuild requests every Run, so a window from a stale zone is never the last word.
      */
     fun requestPrognosisChange(
         userId: Long,
         from: Instant?,
-    ) = if (from == null) request(userId, Instant.EPOCH, ALL_TIME_END) else request(userId, from, from.plus(PROGNOSIS_REACH))
+    ) {
+        if (from == null) return request(userId, Instant.EPOCH, ALL_TIME_END)
+        val zone = zoneOf(userId)
+        val day = from.atZone(zone).toLocalDate()
+        request(userId, day.atStartOfDay(zone).toInstant(), day.plusDays(PROGNOSIS_REACH_DAYS + 1).atStartOfDay(zone).toInstant())
+    }
+
+    private fun zoneOf(userId: Long): ZoneId =
+        AthleteTimeZone.zoneOf(
+            jdbcClient
+                .sql("SELECT time_zone FROM app_user WHERE id = :userId")
+                .param("userId", userId)
+                .query { rs, _ -> rs.getString("time_zone") }
+                .optional()
+                .orElse(null),
+        )
 
     private fun request(
         userId: Long,
@@ -220,11 +242,14 @@ class WorkoutTypeRepository(
             .query { rs, _ -> rs.getLong("id") }
             .list()
 
-    private companion object {
-        /** How far after a change to an athlete's daily fitness a Run's prognosis reference can move. */
-        val PROGNOSIS_REACH: Duration = Duration.ofDays(EffectiveVo2maxCalculator.LOOKBACK_DAYS + 1)
+    companion object {
+        /**
+         * How many local days after a change to an athlete's daily fitness a Run's prognosis reference can move: the
+         * last day whose fitness the change reaches, plus the day a Run on it is held against.
+         */
+        const val PROGNOSIS_REACH_DAYS = EffectiveVo2maxCalculator.LOOKBACK_DAYS + 1
 
         /** The end of a request that covers every Run. */
-        val ALL_TIME_END: Instant = Instant.parse("9999-12-31T00:00:00Z")
+        private val ALL_TIME_END: Instant = Instant.parse("9999-12-31T00:00:00Z")
     }
 }

@@ -223,7 +223,14 @@ class WorkoutTypeTest {
     ): WorkoutEvidence {
         val (details, gap) = cleaned(seconds, speed, hr)
         val intervals = IntervalDetector.detect(details, gap, arrayOfNulls(seconds))
-        return WorkoutEvidence.of(details, gap, arrayOfNulls(seconds), intervals, thresholds)
+        return WorkoutEvidence.of(
+            details,
+            gap,
+            arrayOfNulls(seconds),
+            intervals,
+            thresholds,
+            SeilerZoneSeconds.of(details, gap, thresholds),
+        )
     }
 
     private val paceThresholds =

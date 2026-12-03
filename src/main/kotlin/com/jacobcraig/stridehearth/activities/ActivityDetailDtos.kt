@@ -344,6 +344,7 @@ data class EffortWindowDTO(
  */
 fun Activity.toDetailDto(
     hasActivityDetails: Boolean,
+    workoutType: WorkoutType?,
     laps: List<ActivityLap>,
     history: List<HistoryEntry>,
     bestEfforts: List<ActivityBestEffort>,
@@ -355,7 +356,7 @@ fun Activity.toDetailDto(
     vo2max: Vo2maxResult? = null,
     correctionFactor: Double? = null,
 ): ActivityDetailDTO =
-    toSummaryDto(hasActivityDetails).let { summary ->
+    toSummaryDto(hasActivityDetails, workoutType).let { summary ->
         ActivityDetailDTO(
             id = summary.id,
             title = summary.title,
