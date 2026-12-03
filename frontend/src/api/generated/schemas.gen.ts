@@ -4889,7 +4889,7 @@ export const RaceSplitDTOSchema = {
                 'null'
             ],
             format: 'double',
-            description: 'In m; null without altitude'
+            description: 'Climb in the Split, in m, with the 3 m hysteresis (rises under 3 m do not count); null without altitude'
         },
         elevationLossM: {
             type: [
@@ -4897,7 +4897,7 @@ export const RaceSplitDTOSchema = {
                 'null'
             ],
             format: 'double',
-            description: 'In m; null without altitude'
+            description: 'Descent in the Split, in m, with the 3 m hysteresis (falls under 3 m do not count); null without altitude'
         },
         avgGradePct: {
             type: [
@@ -4957,7 +4957,7 @@ export const RaceSplitPlanResponseDTOSchema = {
                 'null'
             ],
             format: 'double',
-            description: 'The course\'s total climb from its cleaned altitude, in m; null without altitude'
+            description: 'The course\'s total climb from its cleaned altitude, in m, with a 3 m hysteresis: only rises of 3 m or more count, each in full, valley to peak, so it is not the plain sum of rises; null without altitude'
         },
         splits: {
             type: 'array',
