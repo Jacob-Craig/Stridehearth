@@ -432,7 +432,7 @@ describe('Dashboard', () => {
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     expect(
-      within(panel).getByText(/How your running time splits between easy, threshold and hard/),
+      within(panel).getByText(/How your running time splits into easy, threshold and hard effort/),
     ).toBeInTheDocument();
     const toggle = within(panel).getByRole('button', { name: 'How to read this' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

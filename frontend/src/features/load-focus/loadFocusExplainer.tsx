@@ -7,7 +7,7 @@ export const loadFocusExplainer: Explainer = {
   id: 'load-focus',
   title: 'Polarized Load Focus',
   subtitle:
-    'How your running time splits between easy, threshold and hard effort, against the polarized target.',
+    'How your running time splits into easy, threshold and hard effort, against the target.',
   whatItShows: (
     <p>
       The share of your running time in each of three <Term id="seiler-zone">Seiler zones</Term>{' '}
