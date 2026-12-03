@@ -55,7 +55,8 @@ data class WorkoutEvidence(
 
         /**
          * Evidence for a Run from its [cleaned] details, GAP, [power] and [intervals], against [thresholds], with
-         * [zones] its seconds in each Seiler zone against the same Thresholds.
+         * [zones] its seconds in each Seiler zone against the same Thresholds ([SeilerZoneSeconds.of]). The caller
+         * passes the zones it computed, so the evidence and the stored zone seconds come from one source.
          */
         internal fun of(
             cleaned: CleanedTelemetry,
@@ -63,7 +64,7 @@ data class WorkoutEvidence(
             power: Array<Short?>,
             intervals: List<DetectedInterval>,
             thresholds: ThresholdsOn,
-            zones: SeilerZoneSeconds? = SeilerZoneSeconds.of(cleaned, gapSpeed, thresholds),
+            zones: SeilerZoneSeconds?,
         ): WorkoutEvidence {
             val moving = MovingSeries.of(cleaned, gapSpeed, power)
             return WorkoutEvidence(

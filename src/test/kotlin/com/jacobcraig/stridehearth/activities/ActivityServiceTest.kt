@@ -1,6 +1,7 @@
 package com.jacobcraig.stridehearth.activities
 
 import com.jacobcraig.stridehearth.activities.history.ActivityHistory
+import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.api.RequestValidationException
 import com.jacobcraig.stridehearth.athlete.AcclimationRollup
 import com.jacobcraig.stridehearth.athlete.AthleteFitnessService
@@ -12,6 +13,7 @@ import com.jacobcraig.stridehearth.users.UserRepository
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
@@ -302,6 +304,27 @@ class ActivityServiceTest {
         val order = inOrder(derivedDataRefresh, activityHistory)
         order.verify(derivedDataRefresh).refresh(captor.firstValue)
         order.verify(activityHistory).record(any(), any())
+    }
+
+    @Test
+    fun `createManualActivity returns the Workout Type its refresh stored, not the entity's stale one`() {
+        whenever(userRepository.findById(7L)).thenReturn(Optional.of(owner))
+        whenever(activityRepository.save(any<Activity>())).thenAnswer {
+            (it.arguments[0] as Activity).apply {
+                id = 1L
+                // What the entity would carry if it had been loaded before the refresh wrote its row.
+                storedWorkoutType = WorkoutType.LONG_RUN.name
+            }
+        }
+        whenever(workoutTypeRepository.findType(1L)).thenReturn(WorkoutType.EASY)
+        val metrics = ProtectedMetrics(Instant.parse("2026-02-01T00:00:00Z"), 1.0, 60, null, null, null)
+
+        val created = activityService.createManualActivity(7L, "T", ActivitySport.RUN, metrics)
+
+        assertEquals(WorkoutType.EASY, created.workoutType)
+        val order = inOrder(derivedDataRefresh, workoutTypeRepository)
+        order.verify(derivedDataRefresh).refresh(any<Activity>(), anyOrNull(), anyOrNull(), anyOrNull())
+        order.verify(workoutTypeRepository).findType(1L)
     }
 
     @Test

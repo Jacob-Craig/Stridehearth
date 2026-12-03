@@ -24,7 +24,9 @@ data class RaceSplitPlanResponseDTO(
     @field:Schema(
         requiredMode = Schema.RequiredMode.REQUIRED,
         types = ["number", "null"],
-        description = "The course's total climb from its cleaned altitude, in m; null without altitude",
+        description =
+            "The course's total climb from its cleaned altitude, in m, with a 3 m hysteresis: only rises of 3 m or more " +
+                "count, each in full, valley to peak, so it is not the plain sum of rises; null without altitude",
     )
     val elevationGainM: Double?,
     @field:Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "One per km or mile from the start; the last may be partial")
@@ -52,9 +54,17 @@ data class RaceSplitDTO(
     val paceSecondsPerUnit: Double,
     @field:Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The target time at the Split's end, in s")
     val cumulativeSeconds: Double,
-    @field:Schema(requiredMode = Schema.RequiredMode.REQUIRED, types = ["number", "null"], description = "In m; null without altitude")
+    @field:Schema(
+        requiredMode = Schema.RequiredMode.REQUIRED,
+        types = ["number", "null"],
+        description = "Climb in the Split, in m, with the 3 m hysteresis (rises under 3 m do not count); null without altitude",
+    )
     val elevationGainM: Double?,
-    @field:Schema(requiredMode = Schema.RequiredMode.REQUIRED, types = ["number", "null"], description = "In m; null without altitude")
+    @field:Schema(
+        requiredMode = Schema.RequiredMode.REQUIRED,
+        types = ["number", "null"],
+        description = "Descent in the Split, in m, with the 3 m hysteresis (falls under 3 m do not count); null without altitude",
+    )
     val elevationLossM: Double?,
     @field:Schema(
         requiredMode = Schema.RequiredMode.REQUIRED,

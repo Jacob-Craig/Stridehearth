@@ -1217,11 +1217,11 @@ export type RaceSplitDto = {
      */
     cumulativeSeconds: number;
     /**
-     * In m; null without altitude
+     * Climb in the Split, in m, with the 3 m hysteresis (rises under 3 m do not count); null without altitude
      */
     elevationGainM: number | null;
     /**
-     * In m; null without altitude
+     * Descent in the Split, in m, with the 3 m hysteresis (falls under 3 m do not count); null without altitude
      */
     elevationLossM: number | null;
     /**
@@ -1246,7 +1246,7 @@ export type RaceSplitPlanResponseDto = {
      */
     biasPct: number;
     /**
-     * The course's total climb from its cleaned altitude, in m; null without altitude
+     * The course's total climb from its cleaned altitude, in m, with a 3 m hysteresis: only rises of 3 m or more count, each in full, valley to peak, so it is not the plain sum of rises; null without altitude
      */
     elevationGainM: number | null;
     /**

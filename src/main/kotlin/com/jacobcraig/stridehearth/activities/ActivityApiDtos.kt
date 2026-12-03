@@ -50,9 +50,13 @@ data class ActivitySummaryDTO(
     val workoutType: WorkoutType?,
 )
 
+/**
+ * This Activity's summary with [workoutType], its stored **Workout Type**. A caller passes it rather than this reading
+ * [Activity.storedWorkoutType], which is stale inside a transaction that refreshed the Activity.
+ */
 fun Activity.toSummaryDto(
     hasActivityDetails: Boolean,
-    workoutType: WorkoutType? = WorkoutType.fromStored(storedWorkoutType),
+    workoutType: WorkoutType?,
 ): ActivitySummaryDTO =
     ActivitySummaryDTO(
         id = id!!,

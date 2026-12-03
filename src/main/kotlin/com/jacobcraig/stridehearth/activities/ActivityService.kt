@@ -3,6 +3,7 @@ package com.jacobcraig.stridehearth.activities
 import com.jacobcraig.stridehearth.activities.history.ActivityChange
 import com.jacobcraig.stridehearth.activities.history.ActivityHistory
 import com.jacobcraig.stridehearth.activities.history.FieldChange
+import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.api.RequestValidationException
 import com.jacobcraig.stridehearth.athlete.AcclimationRollup
 import com.jacobcraig.stridehearth.athlete.AthleteFitnessService
@@ -64,7 +65,8 @@ class ActivityService(
             )
         derivedDataRefresh.refresh(saved)
         activityHistory.record(saved, ActivityChange.Created.MANUAL)
-        return saved.toSummaryDto(hasActivityDetails = false)
+        // Not the entity's value: it was saved before the refresh classified it.
+        return saved.toSummaryDto(hasActivityDetails = false, workoutTypeRepository.findType(checkNotNull(saved.id)))
     }
 
     /**
@@ -82,6 +84,7 @@ class ActivityService(
         val isRun = activity.sport == ActivitySport.RUN
         return activity.toDetailDto(
             hasActivityDetails = hasActivityDetails(id),
+            workoutType = workoutTypeRepository.findType(id),
             laps = activityLapRepository.findByActivityIdOrderByLapNumberAsc(id),
             history = activityHistory.entriesFor(id),
             bestEfforts = activityBestEffortRepository.findByActivityId(id).sortedBy { it.benchmarkDistance.distanceMeters },
@@ -109,7 +112,7 @@ class ActivityService(
     ): Page<ActivitySummaryDTO> {
         val page = activityRepository.findFiltered(userId, filter, pageable)
         val idsWithDetails = activityDetailsRepository.findActivityIdsWithDetails(page.content.mapNotNull { it.id })
-        return page.map { it.toSummaryDto(hasActivityDetails = it.id in idsWithDetails) }
+        return page.map { it.toSummaryDto(hasActivityDetails = it.id in idsWithDetails, WorkoutType.fromStored(it.storedWorkoutType)) }
     }
 
     /**

@@ -2,6 +2,7 @@ package com.jacobcraig.stridehearth.weather
 
 import com.jacobcraig.stridehearth.TestcontainersConfiguration
 import com.jacobcraig.stridehearth.activities.ActivityRepository
+import com.jacobcraig.stridehearth.activities.DerivedDataRefresh
 import com.jacobcraig.stridehearth.testutils.SampleRunGenerator
 import com.jacobcraig.stridehearth.users.User
 import com.jacobcraig.stridehearth.users.UserRepository
@@ -27,8 +28,14 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.support.TransactionTemplate
 import java.net.InetSocketAddress
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,6 +63,16 @@ class WeatherLookupStageTest {
     @Autowired private lateinit var activityRepository: ActivityRepository
 
     @Autowired private lateinit var jdbcClient: JdbcClient
+
+    @Autowired private lateinit var client: OpenMeteoClient
+
+    @Autowired private lateinit var weatherRepository: ActivityWeatherRepository
+
+    @Autowired private lateinit var derivedDataRefresh: DerivedDataRefresh
+
+    @Autowired private lateinit var transactions: TransactionTemplate
+
+    @Autowired private lateinit var clock: Clock
 
     @BeforeEach
     fun setUp() {
@@ -149,6 +166,88 @@ class WeatherLookupStageTest {
         assertEquals(0, requests.size)
     }
 
+    @Test
+    fun `a run with no time budget looks nothing up`() {
+        val activityId = upload()
+
+        assertEquals(0, stage(runBudget = Duration.ZERO).runOnce())
+        assertEquals(0, requests.size, "no request is made once the budget is spent")
+        assertEquals(0, count("activity_weather", activityId))
+    }
+
+    @Test
+    fun `a permanent failure is retried once it is older than the retry period, and not before`() {
+        rejectNext.set(1)
+        val activityId = upload()
+        assertEquals(1, stage.runOnce())
+        assertEquals(null, mockCondition(activityId))
+
+        ageCachedWeather(activityId, Duration.ofDays(29))
+        assertEquals(0, stage.runOnce())
+        assertEquals(1, requests.size, "a failure younger than the retry period is not retried")
+
+        ageCachedWeather(activityId, Duration.ofDays(31))
+        assertEquals(1, stage.runOnce())
+        assertEquals(2, requests.size, "an expired failure is retried")
+        assertEquals(1, count("activity_weather", activityId))
+        assertEquals(15.0, mockCondition(activityId))
+
+        assertEquals(0, stage.runOnce())
+        assertEquals(2, requests.size, "the retried Activity's weather is now cached")
+    }
+
+    @Test
+    fun `a failure that fails again is cached afresh and waits a whole retry period`() {
+        rejectNext.set(2)
+        val activityId = upload()
+        assertEquals(1, stage.runOnce())
+
+        ageCachedWeather(activityId, Duration.ofDays(31))
+        assertEquals(1, stage.runOnce())
+        assertEquals(2, requests.size)
+        assertEquals(null, mockCondition(activityId))
+
+        assertEquals(0, stage.runOnce())
+        assertEquals(2, requests.size, "the second failure restarts the retry period")
+    }
+
+    @Test
+    fun `cached weather is never looked up again, however old`() {
+        val activityId = upload()
+        assertEquals(1, stage.runOnce())
+
+        ageCachedWeather(activityId, Duration.ofDays(3650))
+        assertEquals(0, stage.runOnce())
+        assertEquals(1, requests.size)
+        assertEquals(15.0, mockCondition(activityId))
+    }
+
+    private fun stage(runBudget: Duration) =
+        WeatherLookupStage(
+            client = client,
+            repository = weatherRepository,
+            activityRepository = activityRepository,
+            derivedDataRefresh = derivedDataRefresh,
+            transactions = transactions,
+            clock = clock,
+            archiveLag = Duration.ZERO,
+            lookupsPerRun = 100,
+            runBudget = runBudget,
+            failureRetryAfter = Duration.ofDays(30),
+        )
+
+    /** Moves the cached lookup of [activityId] back to [age] ago. */
+    private fun ageCachedWeather(
+        activityId: Long,
+        age: Duration,
+    ) {
+        jdbcClient
+            .sql("UPDATE activity_weather SET fetched_at = :at WHERE activity_id = :id")
+            .param("at", Timestamp.from(Instant.now().minus(age)))
+            .param("id", activityId)
+            .update()
+    }
+
     private fun upload(
         temperatureC: Int? = null,
         startShiftDays: Long = 0,
@@ -197,9 +296,7 @@ class WeatherLookupStageTest {
         private val requests = CopyOnWriteArrayList<String>()
         private val status = AtomicInteger(200)
         private val rejectNext = AtomicInteger(0)
-        private val garbage =
-            java.util.concurrent.atomic
-                .AtomicBoolean(false)
+        private val garbage = AtomicBoolean(false)
 
         private val server: HttpServer =
             HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
