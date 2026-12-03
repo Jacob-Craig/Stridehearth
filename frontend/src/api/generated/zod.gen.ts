@@ -19,7 +19,12 @@ export const zApiErrorResponse = z.object({
         'TOO_MANY_ATTEMPTS',
         'INVITE_UNUSABLE',
         'ADMINISTRATOR_ONLY',
-        'CONCURRENT_CHANGE'
+        'CONCURRENT_CHANGE',
+        'FORBIDDEN',
+        'METHOD_NOT_ALLOWED',
+        'PAYLOAD_TOO_LARGE',
+        'UNSUPPORTED_MEDIA_TYPE',
+        'INTERNAL_ERROR'
     ]),
     message: z.string(),
     fieldErrors: z.record(z.string(), z.string()).optional()

@@ -54,6 +54,26 @@ export function parseApiError(err: unknown): {
           e.message || 'Another change to your activities is in progress. Please try again.',
         fieldErrors: {},
       }))
+      .with({ kind: 'FORBIDDEN' }, (e) => ({
+        generalError: e.message || 'You are not allowed to do this. Reload the page and try again.',
+        fieldErrors: {},
+      }))
+      .with({ kind: 'METHOD_NOT_ALLOWED' }, (e) => ({
+        generalError: e.message || 'This action is not supported.',
+        fieldErrors: {},
+      }))
+      .with({ kind: 'PAYLOAD_TOO_LARGE' }, (e) => ({
+        generalError: e.message || 'The request is larger than the Server accepts.',
+        fieldErrors: {},
+      }))
+      .with({ kind: 'UNSUPPORTED_MEDIA_TYPE' }, (e) => ({
+        generalError: e.message || 'This content type is not supported.',
+        fieldErrors: {},
+      }))
+      .with({ kind: 'INTERNAL_ERROR' }, (e) => ({
+        generalError: e.message || 'An unexpected error occurred. Please try again.',
+        fieldErrors: {},
+      }))
       .exhaustive();
   }
 
