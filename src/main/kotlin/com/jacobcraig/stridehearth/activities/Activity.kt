@@ -63,10 +63,12 @@ class Activity(
 ) {
     /**
      * The stored **Workout Type** (a [com.jacobcraig.stridehearth.analytics.WorkoutType] name) of this Run, read from its
-     * derived data when the Activity is loaded and null for any other Activity or before it is classified. Read-only: the
-     * derived-data refresh is its only writer, so it is stale for an Activity edited in the same transaction.
+     * derived data when the Activity is loaded and null for any other Activity or before it is classified. Read-only and
+     * read only at load: the derived-data refresh is its only writer, so inside a transaction that refreshes this
+     * Activity it is stale (null for one just saved). It serves the list and its filter; a response built after a
+     * refresh reads the type from [WorkoutTypeRepository.findType] instead.
      */
-    @Formula("(SELECT m.workout_type FROM activity_derived_metrics m WHERE m.activity_id = id)")
+    @Formula("(SELECT m.workout_type FROM activity_derived_metrics m WHERE m.activity_id = {alias}.id)")
     var storedWorkoutType: String? = null
 
     /**

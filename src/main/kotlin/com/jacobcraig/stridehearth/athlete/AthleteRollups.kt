@@ -96,6 +96,10 @@ class AthleteRollups(
                     entityManager.flush()
                     // The daily fitness rebuilt below moves the Race Prognosis that later Runs' Workout Type is held
                     // against (#84): request their reclassification first, so the rollup locks stay the last taken.
+                    // Each request spans about 13 months of Runs, and the worker merges an athlete's pending requests
+                    // by their earliest start and latest end, so a back-dated import alongside a recent one can have
+                    // it reclassify the athlete's whole history. Each Run it reclassifies reads its median and prognosis
+                    // again: more worker load than the 28-day median requests alone, accepted for a background pass.
                     marks.forEach { (userId, marked) ->
                         marked.dailyLoadFrom?.let { workoutTypeRepository.requestPrognosisChange(userId, it) }
                     }
@@ -155,7 +159,8 @@ class AthleteRollups(
      */
     fun rebuildStale(userId: Long): Boolean {
         // Every day's Race Prognosis may move (#84). Requested before the rollup lock, which stays the last taken; a
-        // rebuild that turns out not to be needed only costs one reclassification pass.
+        // rebuild that turns out not to be needed (another rebuild got there first) still costs one reclassification
+        // pass over every one of the athlete's Runs.
         workoutTypeRepository.requestPrognosisChange(userId, from = null)
         stateRepository.lockRollups(userId)
         val version = stateRepository.findRollupVersion(userId, forUpdate = true)

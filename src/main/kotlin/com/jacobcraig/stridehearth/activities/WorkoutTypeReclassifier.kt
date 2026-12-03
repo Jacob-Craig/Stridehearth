@@ -9,8 +9,9 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * Reclassifies Runs' **Workout Type** from their stored evidence when the Runs of the 28 days before them changed, or
- * the **Race Prognosis** they are held against did (#84) (ADR-0014): the recompute worker's serving of a `workout_type_request`. It never analyses an Activity again, so it
- * is cheap, and it writes only a row whose type actually changes.
+ * the **Race Prognosis** they are held against did (#84) (ADR-0014): the recompute worker's serving of a
+ * `workout_type_request`. It never analyses an Activity again, so it is cheap per Run, and it writes only a row whose
+ * type actually changes.
  */
 @Component
 class WorkoutTypeReclassifier(
