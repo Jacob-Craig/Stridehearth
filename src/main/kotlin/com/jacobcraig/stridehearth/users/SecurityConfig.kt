@@ -2,6 +2,8 @@ package com.jacobcraig.stridehearth.users
 
 import com.jacobcraig.stridehearth.api.ApiErrorKind
 import com.jacobcraig.stridehearth.api.ApiErrorResponse
+import com.jacobcraig.stridehearth.api.CSRF_REJECTED_MESSAGE
+import com.jacobcraig.stridehearth.api.FORBIDDEN_MESSAGE
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -18,6 +20,7 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository
 import org.springframework.security.web.context.SecurityContextRepository
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository
+import org.springframework.security.web.csrf.CsrfException
 import org.springframework.security.web.csrf.CsrfToken
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler
@@ -95,22 +98,31 @@ class SecurityConfig(
                     .anyRequest()
                     .authenticated()
             }.exceptionHandling { ex ->
-                ex.authenticationEntryPoint { _, response, _ ->
-                    response.status = HttpStatus.UNAUTHORIZED.value()
-                    response.contentType = MediaType.APPLICATION_JSON_VALUE
-                    objectMapper.writeValue(
-                        response.outputStream,
-                        ApiErrorResponse(
-                            kind = ApiErrorKind.UNAUTHORIZED,
-                            message = "Authentication required",
-                        ),
-                    )
-                }
+                ex
+                    .authenticationEntryPoint { _, response, _ ->
+                        writeError(response, HttpStatus.UNAUTHORIZED, ApiErrorKind.UNAUTHORIZED, "Authentication required")
+                    }.accessDeniedHandler { _, response, denied ->
+                        // CsrfFilter reports a missing or stale token here too, and that is the usual cause.
+                        val message = if (denied is CsrfException) CSRF_REJECTED_MESSAGE else FORBIDDEN_MESSAGE
+                        writeError(response, HttpStatus.FORBIDDEN, ApiErrorKind.FORBIDDEN, message)
+                    }
             }.csrf { csrf ->
                 csrf
                     .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                     .csrfTokenRequestHandler(SpaCsrfTokenRequestHandler())
             }.addFilterAfter(CsrfCookieFilter(), BasicAuthenticationFilter::class.java)
         return http.build()
+    }
+
+    /** Writes the [ApiErrorResponse] envelope for a refusal Spring Security sends before any controller runs. */
+    private fun writeError(
+        response: HttpServletResponse,
+        status: HttpStatus,
+        kind: ApiErrorKind,
+        message: String,
+    ) {
+        response.status = status.value()
+        response.contentType = MediaType.APPLICATION_JSON_VALUE
+        objectMapper.writeValue(response.outputStream, ApiErrorResponse(kind = kind, message = message))
     }
 }
