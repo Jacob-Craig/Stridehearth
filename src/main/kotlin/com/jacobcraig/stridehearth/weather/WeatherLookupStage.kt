@@ -19,7 +19,8 @@ import java.time.Duration
  * Activity's derived data share one short transaction.
  *
  * An Activity the provider can never answer for (a 4xx, no matching hour) is cached with no values so it neither
- * blocks the Activities after it nor is retried. A transient failure (provider down, slow, rate-limited) ends the run and leaves the Activity without a cache row, so
+ * blocks the Activities after it nor is retried until it is older than [failureRetryAfter]; weather that was cached
+ * is never looked up again. A transient failure (provider down, slow, rate-limited) ends the run and leaves the Activity without a cache row, so
  * the next run tries it again. Activities newer than [archiveLag] are not asked for, as ERA5 has no data for them yet.
  */
 @Component
@@ -34,6 +35,7 @@ class WeatherLookupStage(
     @param:Value("\${stridehearth.weather.archive-lag:P6D}") private val archiveLag: Duration,
     @param:Value("\${stridehearth.weather.lookups-per-run:100}") private val lookupsPerRun: Int,
     @param:Value("\${stridehearth.weather.run-budget:PT2M}") private val runBudget: Duration,
+    @param:Value("\${stridehearth.weather.failure-retry-after:P30D}") private val failureRetryAfter: Duration,
 ) {
     private val logger = LoggerFactory.getLogger(WeatherLookupStage::class.java)
 
@@ -52,7 +54,10 @@ class WeatherLookupStage(
 
     /** Looks up and caches up to one run's worth of Activities, stopping (by throwing) at the first failure. Returns how many it cached. */
     fun runOnce(): Int {
-        val candidates = repository.findLookupCandidates(clock.instant().minus(archiveLag), DERIVED_DATA_VERSION, lookupsPerRun)
+        val now = clock.instant()
+        val retryFailuresBefore = now.minus(failureRetryAfter)
+        val candidates =
+            repository.findLookupCandidates(now.minus(archiveLag), DERIVED_DATA_VERSION, lookupsPerRun, retryFailuresBefore)
         var cached = 0
         val deadline = System.nanoTime() + runBudget.toNanos()
         for (candidate in candidates) {
@@ -63,14 +68,15 @@ class WeatherLookupStage(
                 try {
                     client.lookup(candidate.latitude, candidate.longitude, candidate.startedAt)
                 } catch (e: PermanentLookupException) {
-                    // Retrying cannot help and would block every later Activity: cache "no value" for this one.
+                    // Retrying now cannot help and would block every later Activity: cache "no value" for this one,
+                    // which is retried once it is older than failureRetryAfter.
                     logger.warn("Weather: no value for Activity {}: {}", candidate.activityId, e.message)
                     NO_WEATHER
                 }
             val stored =
                 transactions.execute {
                     val activity = activityRepository.findById(candidate.activityId).orElse(null)
-                    if (activity != null && repository.insert(candidate.activityId, observation)) {
+                    if (activity != null && repository.insert(candidate.activityId, observation, retryFailuresBefore)) {
                         derivedDataRefresh.refresh(activity)
                         true
                     } else {
