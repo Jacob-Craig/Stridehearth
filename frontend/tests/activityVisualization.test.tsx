@@ -427,6 +427,11 @@ describe('Grade-Adjusted Pace overlay', () => {
       'aria-pressed',
       'true',
     );
+    // GAP is defined by a Term beside the toggle, not a native title tooltip.
+    expect(within(speedFigure).getByRole('button', { name: 'GAP' })).not.toHaveAttribute('title');
+    expect(
+      within(speedFigure).getByRole('button', { name: 'What is GAP?' }),
+    ).toHaveAccessibleDescription(/Grade-Adjusted Pace/);
     // Only the Speed chart has the overlay and the toggle.
     expect(rendered.liveCharts().filter((chart) => chart.options.overlay)).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'GAP' })).toHaveLength(1);
@@ -575,7 +580,10 @@ describe('Stamina', () => {
     const { charts } = await chartsAndMapReady(['Speed', 'Stamina', 'Heart Rate', 'Cadence']);
     const frames = stubAnimationFrames();
 
-    expect(screen.getByRole('figure', { name: 'Stamina (%)' })).toBeInTheDocument();
+    const figure = screen.getByRole('figure', { name: 'Stamina (%)' });
+    expect(within(figure).getByRole('button', { name: 'Stamina' })).toHaveAccessibleDescription(
+      /D′/,
+    );
     const stamina = staminaChart();
     expect(stamina.options.series).toMatchObject({ unit: '%', yRange: [0, 100] });
     expect(stamina.options.samples.y).toEqual(staminaPct);
