@@ -88,17 +88,16 @@ function FormTile({ pmc }: { pmc: QueryState<PmcResponseDto> }) {
   );
 }
 
-/** `↑ 1.3 in 7 days`, spoken as "up 1.3 in 7 days". */
+/** `↑ 1.3 in 7 days`, spoken as "up 1.3 in 7 days", or `no change in 7 days`. */
 function Trend({ change, days }: { change: number; days: number }) {
   const shown = Math.abs(change).toFixed(1);
-  const flat = shown === '0.0';
-  const [arrow, word] = flat ? ['→', 'no change'] : change > 0 ? ['↑', 'up'] : ['↓', 'down'];
+  if (shown === '0.0') return <span> · no change in {days} days</span>;
+  const [arrow, word] = change > 0 ? ['↑', 'up'] : ['↓', 'down'];
   return (
     <span>
       {' · '}
       <span aria-hidden="true">{arrow}</span>
-      <span className="sr-only">{word}</span>
-      {flat ? '' : ` ${shown}`} in {days} days
+      <span className="sr-only">{word}</span> {shown} in {days} days
     </span>
   );
 }
@@ -170,7 +169,7 @@ function PrognosisTile({ prognosis }: { prognosis: QueryState<RacePrognosisRespo
           case 'stale':
             return (
               <Missing
-                reason={`No qualifying run since ${formatDate(headline.lastDay)}.`}
+                reason={`No recent qualifying run (last prognosis ${formatDate(headline.lastDay)}).`}
                 fix={{ to: '/activities/import', label: 'Import a recent run' }}
               />
             );
@@ -191,7 +190,7 @@ function Prediction({ label, seconds }: { label: string; seconds: number }) {
   return (
     <div className="flex items-baseline gap-1.5">
       <dt className="text-xs text-slate-600 dark:text-slate-300">{label}</dt>
-      <dd className="tabular-nums text-2xl font-bold text-blue-600 dark:text-blue-400">
+      <dd className="tabular-nums text-xl font-bold text-blue-600 dark:text-blue-400">
         {formatFinishTime(seconds)}
       </dd>
     </div>
@@ -207,7 +206,7 @@ function CriticalSpeedTile({
     <Tile
       id="critical-speed"
       title="Critical Speed"
-      subtitle="The fastest pace you can hold without steadily tiring, from your best 2–20 minute efforts."
+      subtitle="The fastest pace you can keep up, from your best 2–20 minute efforts."
       chart={{ to: '/analytics/performance', hash: 'pdc-heading', name: 'Pace-Duration Curve' }}
       query={criticalSpeed}
     >
@@ -267,7 +266,7 @@ function Tile<T>({
   return (
     <article
       aria-labelledby={headingId}
-      className="flex flex-col gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm"
+      className="flex flex-col gap-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h3
@@ -301,7 +300,7 @@ function Tile<T>({
 
 function Figure({ children }: { children: ReactNode }) {
   return (
-    <p className="tabular-nums text-2xl font-bold text-blue-600 dark:text-blue-400">{children}</p>
+    <p className="tabular-nums text-xl font-bold text-blue-600 dark:text-blue-400">{children}</p>
   );
 }
 
@@ -314,7 +313,7 @@ function Missing({
   fix?: { to: '/settings' | '/activities/import'; label: string };
 }) {
   return (
-    <p className="text-sm text-slate-600 dark:text-slate-300">
+    <p className="text-sm leading-snug text-slate-600 dark:text-slate-300">
       {reason}
       {fix && (
         <>

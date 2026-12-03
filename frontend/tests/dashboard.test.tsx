@@ -462,7 +462,7 @@ describe('Dashboard', () => {
 
       const tile = await findTile('Race Prognosis');
       expect(
-        await within(tile).findByText('No qualifying run since 20 Nov 2026.'),
+        await within(tile).findByText('No recent qualifying run (last prognosis 20 Nov 2026).'),
       ).toBeInTheDocument();
       expect(within(tile).getByRole('link', { name: 'Import a recent run' })).toHaveAttribute(
         'href',

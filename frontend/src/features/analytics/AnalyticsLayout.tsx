@@ -27,7 +27,7 @@ export const ANALYTICS_PAGES = [
 export type AnalyticsPagePath = (typeof ANALYTICS_PAGES)[number]['to'];
 
 const TAB_CLASS =
-  'whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors hover:text-slate-900 dark:hover:text-slate-100';
+  'inline-block whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors hover:text-slate-900 dark:hover:text-slate-100';
 
 /**
  * The Analytics section's frame: a heading, a one-line intro and a sub-nav of its pages. The sub-nav is a
@@ -41,7 +41,7 @@ export function AnalyticsLayout() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
           <p className="mt-1 text-slate-600 dark:text-slate-400">
-            Your charts, grouped by the question they answer. Each explains how to read it.
+            Your charts, grouped by the question they answer.
           </p>
         </div>
         <nav aria-label="Analytics" className="-mb-px overflow-x-auto">
