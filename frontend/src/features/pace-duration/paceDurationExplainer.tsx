@@ -92,8 +92,9 @@ const power: Explainer = {
   whatToDo: (
     <p>
       Use CP to pace threshold sessions, such as 3 × 10 minutes a little below CP. When CP differs
-      from your critical power by more than 3%, <SettingsLink /> suggests an update. A hard 3–20
-      minute effort, such as a 5K race, a time trial or hard reps, keeps the model current.
+      from your critical power Threshold by more than 3%, <SettingsLink /> suggests an update. A
+      hard 3–20 minute effort, such as a 5K race, a time trial or hard reps, keeps the model
+      current.
     </p>
   ),
   whatItNeeds: (
@@ -107,7 +108,10 @@ const power: Explainer = {
 };
 
 /** The explainer for each mode of the chart; both share one id, so its open state follows a mode switch. */
-export const PACE_DURATION_EXPLAINERS: Readonly<Record<PdcMode, Explainer>> = { pace, power };
+export const PACE_DURATION_EXPLAINERS: Readonly<Record<PdcMode, Explainer>> = {
+  pace,
+  power,
+};
 
 /** The pace explainer, which the Guide lists. */
 export const paceDurationExplainer = pace;
