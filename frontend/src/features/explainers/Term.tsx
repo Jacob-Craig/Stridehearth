@@ -1,6 +1,5 @@
-import * as Popover from '@radix-ui/react-popover';
-import { type ReactNode, useId, useState } from 'react';
-import { createPortal } from 'react-dom';
+import type { ReactNode } from 'react';
+import { Hint } from './Hint';
 import { TERM_IDS, TERMS, type TermId } from './terms';
 
 interface TermProps {
@@ -12,73 +11,15 @@ interface TermProps {
 }
 
 /**
- * A jargon term or abbreviation (L4) with its one-sentence definition from the term registry. It is a
- * button with a dotted underline that opens a small popover on hover, focus and tap, and closes on Escape,
- * on blur and on a tap outside. Screen readers hear the definition as the button's description without
- * opening it.
+ * A jargon term or abbreviation (L4) with its one-sentence definition from the term registry, shown by a
+ * `Hint`: a popover on hover, focus and tap that screen readers hear as the button's description.
  */
 export function Term({ id, children, detail }: TermProps) {
   const term = TERMS[id];
-  const [open, setOpen] = useState(false);
-  const descriptionId = useId();
-  const description = [
-    `${term.label}${term.expansion ? `, ${term.expansion}` : ''}: ${term.definition}`,
-    detail,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Anchor asChild>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-describedby={descriptionId}
-          onPointerEnter={(event) => {
-            if (event.pointerType === 'mouse') setOpen(true);
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === 'mouse') setOpen(false);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
-          // A tap opens it; a tap outside, Escape or blur closes it. Toggling here would close it again
-          // straight after the focus that the same tap caused.
-          onClick={() => setOpen(true)}
-          className="cursor-help underline decoration-dotted decoration-slate-400 underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:decoration-slate-500"
-        >
-          {children ?? term.label}
-        </button>
-      </Popover.Anchor>
-      {/* Out in the body, so the definition never joins the surrounding text (a readout's copy or
-          textContent) while still describing the button. */}
-      {createPortal(
-        <span id={descriptionId} hidden>
-          {description}
-        </span>,
-        document.body,
-      )}
-      <Popover.Portal>
-        <Popover.Content
-          role="tooltip"
-          side="top"
-          sideOffset={6}
-          collisionPadding={16}
-          // Focus stays on the term, so moving it into the popover cannot blur and close it.
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onCloseAutoFocus={(event) => event.preventDefault()}
-          className="z-50 max-w-xs rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-sm font-normal normal-case tracking-normal text-slate-700 shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-        >
-          <p className="font-semibold text-slate-900 dark:text-slate-100">
-            {term.label}
-            {term.expansion && <span className="font-normal"> — {term.expansion}</span>}
-          </p>
-          <p className="mt-1">{term.definition}</p>
-          {detail && <p className="mt-1 tabular-nums">{detail}</p>}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <Hint title={term.label} titleNote={term.expansion} body={term.definition} detail={detail}>
+      {children ?? term.label}
+    </Hint>
   );
 }
 
