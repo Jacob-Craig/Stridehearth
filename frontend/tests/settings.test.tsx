@@ -431,7 +431,9 @@ describe('Settings explains Thresholds and Zones', () => {
       expect(within(card).getByRole('button', { name })).toHaveAccessibleDescription();
     }
     expect(within(card).getByText('170 bpm')).toBeInTheDocument();
-    expect(within(card).getAllByText(/not set: unlocks vo2max, race prognosis/i)).toHaveLength(2);
+    expect(
+      within(card).getAllByText(/not set: unlocks vo2max \(aerobic fitness\), race prognosis/i),
+    ).toHaveLength(2);
     expect(within(card).getByText(/not set: unlocks power training load/i)).toBeInTheDocument();
     expect(within(card).queryByText(/not set: unlocks heart-rate zones/i)).not.toBeInTheDocument();
   });
@@ -447,7 +449,9 @@ describe('Settings explains Thresholds and Zones', () => {
     await user.click(toggle);
 
     const panel = document.getElementById(toggle.getAttribute('aria-controls')!);
-    expect(panel).toHaveTextContent(/max hr and resting hr: your vo2max/i);
+    expect(panel).toHaveTextContent(
+      /max hr and resting hr: vo2max \(how much oxygen you can use\), race prognosis \(predicted/i,
+    );
     expect(panel).toHaveTextContent(/field tests/i);
   });
 

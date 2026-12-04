@@ -15,6 +15,7 @@ export interface ThresholdGuide {
   /**
    * What it unlocks, checked against the code: Training Load Methods in `TrainingLoadCalculator`, Zones in
    * `Zones`, Load Focus in GLOSSARY.md's Polarized Load Focus, VO2max in GLOSSARY.md's VO2max Estimate.
+   * Shown as plain text, so a term a runner may not know carries a short gloss in brackets.
    */
   readonly unlocks: readonly string[];
   /** Another Threshold it unlocks them only together with. */
@@ -30,7 +31,11 @@ export const THRESHOLD_GUIDE: Readonly<Record<ThresholdKind, ThresholdGuide>> = 
     whatItIs: 'The highest heart rate you can reach.',
     howToMeasure:
       'The highest reading at the end of a hard race or uphill repeats. Age formulas are often wrong by 10 or more bpm.',
-    unlocks: ['VO2max', 'Race Prognosis', 'heart-rate Training Load'],
+    unlocks: [
+      'VO2max (aerobic fitness)',
+      'Race Prognosis (predicted race times)',
+      'heart-rate Training Load',
+    ],
     together: 'RESTING_HR',
   },
   RESTING_HR: {
@@ -39,7 +44,11 @@ export const THRESHOLD_GUIDE: Readonly<Record<ThresholdKind, ThresholdGuide>> = 
     whatItIs: 'Your heart rate fully at rest.',
     howToMeasure:
       'Lie still when you wake, before getting up, and read your heart rate. Average a few mornings.',
-    unlocks: ['VO2max', 'Race Prognosis', 'heart-rate Training Load'],
+    unlocks: [
+      'VO2max (aerobic fitness)',
+      'Race Prognosis (predicted race times)',
+      'heart-rate Training Load',
+    ],
     together: 'MAX_HR',
   },
   // Heart-rate Zones are percentages of LTHR. HRSS does not need it (it takes LTHR as 85% of heart-rate
@@ -91,7 +100,7 @@ export function unsetText(kind: ThresholdKind): string {
 export const thresholdsExplainer: Explainer = {
   id: 'thresholds',
   title: 'Thresholds',
-  subtitle: 'What your Zones, Training Load and VO2max are measured against.',
+  subtitle: 'What your Zones, Training Load and fitness (VO2max) are measured against.',
   whatItShows: (
     <p>
       Five values about your body: three heart rates in bpm, a pace per km and a running power in
@@ -101,12 +110,12 @@ export const thresholdsExplainer: Explainer = {
   howToRead: (
     <ul>
       <li>
-        <Term id="max-hr" /> and <Term id="resting-hr" />: your VO2max, Race Prognosis and
-        heart-rate Training Load.
+        <Term id="max-hr" /> and <Term id="resting-hr" />: <Term id="vo2max" /> (how much oxygen you
+        can use), Race Prognosis (predicted race times) and heart-rate Training Load.
       </li>
       <li>
-        <Term id="lthr" />: heart-rate Zones, Load Focus by heart rate, a more exact heart-rate
-        Training Load.
+        <Term id="lthr" />: heart-rate Zones, Load Focus (your mix of easy and hard running) by
+        heart rate, a more exact heart-rate Training Load.
       </li>
       <li>
         <Term id="threshold-pace">Threshold pace</Term>: pace Zones, pace Training Load and Load
