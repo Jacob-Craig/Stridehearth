@@ -2,7 +2,6 @@ package com.jacobcraig.stridehearth.analytics
 
 import com.jacobcraig.stridehearth.activities.BenchmarkDistance
 import java.time.LocalDate
-import java.util.concurrent.atomic.LongAdder
 
 /** A Run with a **VO2max Estimate**: [raw] ml/kg/min over [movingSeconds] of Moving Time on athlete-local [day]. */
 data class EstimatedRun(
@@ -21,15 +20,7 @@ data class CalibrationCandidate(
 ) {
     /** The Daniels VDOT of the effort. */
     val vdot: Double
-        get() {
-            vdotEvaluations.increment()
-            return DanielsVdot.vdot(benchmarkDistance.distanceMeters, elapsedSeconds)
-        }
-
-    companion object {
-        /** Work counter: how often a VDOT was computed. `SeriesScalingTest` bounds it instead of wall time (#102). */
-        internal val vdotEvaluations = LongAdder()
-    }
+        get() = DanielsVdot.vdot(benchmarkDistance.distanceMeters, elapsedSeconds)
 }
 
 /** The Best Effort a **Correction Factor** came from. */
@@ -103,19 +94,24 @@ object EffectiveVo2maxCalculator {
         day: LocalDate,
     ): Double? = Window(runs).uncorrected(day)
 
-    /** One [FitnessDay] per day from [from] to [to], inclusive, from [runs] and [candidates] (in any order). */
+    /**
+     * One [FitnessDay] per day from [from] to [to], inclusive, from [runs] and [candidates] (in any order). Every
+     * VDOT is computed through [vdotOf], so `SeriesScalingTest` can count them instead of measuring wall time (#102).
+     */
     fun series(
         runs: List<EstimatedRun>,
         candidates: List<CalibrationCandidate>,
         from: LocalDate,
         to: LocalDate,
+        vdotOf: (CalibrationCandidate) -> Double = CalibrationCandidate::vdot,
     ): List<FitnessDay> {
         val window = Window(runs)
         val calibrations =
             candidates
-                .filter { it.vdot.isFinite() }
-                .mapNotNull { candidate -> window.uncorrected(candidate.day)?.let { Calibration(candidate, candidate.vdot, it) } }
-                .sortedWith(compareBy({ it.candidate.day }, { it.candidate.activityId }))
+                .mapNotNull { candidate ->
+                    val vdot = vdotOf(candidate).takeIf { it.isFinite() } ?: return@mapNotNull null
+                    window.uncorrected(candidate.day)?.let { Calibration(candidate, vdot, it) }
+                }.sortedWith(compareBy({ it.candidate.day }, { it.candidate.activityId }))
         // A monotonic deque over the calibrations in day order: VDOT never rises from front to back, and an equal VDOT
         // stays behind the earlier one it ties with, so the front is always the best calibration in the window.
         val inWindow = ArrayDeque<Calibration>()
