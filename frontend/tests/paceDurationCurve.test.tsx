@@ -249,6 +249,10 @@ describe('Pace-Duration Curve', () => {
 
     const section = await pdcSection();
     expect(await within(section).findByText('Not enough data yet')).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: 'Import runs' })).toHaveAttribute(
+      'href',
+      '/activities/import',
+    );
     expect(within(section).queryByRole('table')).not.toBeInTheDocument();
     expect(paceDurationCharts.all).toHaveLength(0);
   });
@@ -367,6 +371,22 @@ describe('Pace-Duration Curve', () => {
       within(section).getByRole('button', { name: 'Critical Power (CP)' }),
     ).toBeInTheDocument();
     expect(within(section).queryByText(/Higher is faster/)).not.toBeInTheDocument();
+  });
+
+  it('says a Critical Power model needs a recent Run with power when the API has no power fit', async () => {
+    stubApi(
+      peakEfforts(PACE_PEAKS, { TWO_MINUTES: { allTime: effort(8, 380) } }),
+      criticalSpeed(model(4.0, 240)),
+    );
+    renderDashboard();
+
+    const section = await pdcSection();
+    fireEvent.click(await within(section).findByRole('button', { name: 'Power' }));
+    expect(
+      await within(section).findByText(
+        /^No Critical Power model yet: it needs a Run of 5 minutes or more, with power data/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('says the recent power efforts do not fit a Critical Power model, in power mode', async () => {

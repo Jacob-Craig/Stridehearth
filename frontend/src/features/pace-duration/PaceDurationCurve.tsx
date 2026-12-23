@@ -52,6 +52,16 @@ const MODES: ReadonlyArray<{ id: PdcMode; label: string }> = [
   { id: 'power', label: 'Power' },
 ];
 
+/** The API leaves the power fit out when no Run in the window has power: too few efforts, like any other. */
+const NO_RECENT_POWER: CriticalSpeedFitDto = {
+  status: 'INSUFFICIENT_POINTS',
+  criticalValue: null,
+  reserveCapacity: null,
+  rSquared: null,
+  pointCount: 0,
+  points: [],
+};
+
 /**
  * The athlete's **Pace-Duration Curve**: their best Peak Efforts per Benchmark Duration over 90 days and all
  * time, on a log duration axis, with their Critical Speed (or Critical Power) model.
@@ -66,7 +76,7 @@ export function PaceDurationCurve({ peakEfforts, criticalSpeed }: PaceDurationCu
     criticalSpeed.status === 'success'
       ? mode === 'pace'
         ? criticalSpeed.data.pace
-        : criticalSpeed.data.power
+        : (criticalSpeed.data.power ?? NO_RECENT_POWER)
       : null;
 
   return (
@@ -147,7 +157,13 @@ function PaceDurationBody({
       <div className="py-2 text-slate-500 dark:text-slate-400">
         <p className="text-lg">Not enough data yet</p>
         <p className="mt-1 text-sm">
-          Import runs with telemetry to see your best efforts from 5 seconds to 60 minutes.
+          <Link
+            to="/activities/import"
+            className="text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            Import runs
+          </Link>{' '}
+          with speed data to see your best efforts from 5 seconds to 60 minutes.
         </p>
       </div>
     );
