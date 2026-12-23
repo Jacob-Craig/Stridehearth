@@ -103,8 +103,8 @@ export const thresholdsExplainer: Explainer = {
   subtitle: 'What your Zones, Training Load and aerobic fitness (VO2max) are measured against.',
   whatItShows: (
     <p>
-      Five values about your body: three heart rates in bpm, a pace per km and a running power in
-      watts. Each Activity is measured against the values in force on its date.
+      Five values about your body, each in force from its date. Heart rates are personal, not
+      scores: a higher one is not fitter. A faster threshold pace or a higher critical power is.
     </p>
   ),
   howToRead: (

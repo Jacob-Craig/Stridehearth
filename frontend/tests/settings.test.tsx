@@ -456,6 +456,9 @@ describe('Settings explains Thresholds and Zones', () => {
       /most oxygen your body can use/i,
     );
     expect(panel).toHaveTextContent(/field tests/i);
+    expect(panel).toHaveTextContent(
+      'Heart rates are personal, not scores: a higher one is not fitter. A faster threshold pace or a higher critical power is.',
+    );
   });
 
   it('says what an unset LTHR unlocks', async () => {
