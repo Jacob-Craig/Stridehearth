@@ -37,8 +37,8 @@ export function paceDurationInsight(
   if (fit.status === 'MODEL' && fit.criticalValue !== null) {
     const meaning =
       mode === 'pace'
-        ? 'roughly your pace for a 30-minute race'
-        : 'roughly your power for a 30-minute race';
+        ? 'the fastest pace you can hold without steadily tiring'
+        : 'the highest power you can hold without steadily tiring';
     const gap = twentyMinuteGap(peaks, mode);
     const gapClause =
       gap === null

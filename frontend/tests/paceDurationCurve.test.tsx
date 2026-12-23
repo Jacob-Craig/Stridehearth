@@ -297,7 +297,7 @@ describe('Pace-Duration Curve', () => {
     const section = await pdcSection();
     expect(
       await within(section).findByText(
-        'Critical Speed 04:10 /km: roughly your pace for a 30-minute race.',
+        'Critical Speed 04:10 /km: the fastest pace you can hold without steadily tiring.',
       ),
     ).toBeInTheDocument();
     expect(within(section).queryByRole('link', { name: 'Import runs' })).not.toBeInTheDocument();
@@ -365,7 +365,9 @@ describe('Pace-Duration Curve', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(section).getByText('Critical Power 300 W: roughly your power for a 30-minute race.'),
+      within(section).getByText(
+        'Critical Power 300 W: the highest power you can hold without steadily tiring.',
+      ),
     ).toBeInTheDocument();
     expect(
       within(section).getByRole('button', { name: 'Critical Power (CP)' }),

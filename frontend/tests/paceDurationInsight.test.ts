@@ -69,7 +69,7 @@ describe('paceDurationInsight', () => {
     const insight = paceDurationInsight(peaks(), model(1000 / 363, 166), 'pace');
 
     expect(insight).toEqual({
-      text: 'Critical Speed 06:03 /km: roughly your pace for a 30-minute race.',
+      text: 'Critical Speed 06:03 /km: the fastest pace you can hold without steadily tiring.',
       needsEfforts: false,
     });
   });
@@ -77,14 +77,16 @@ describe('paceDurationInsight', () => {
   it('names Critical Power in watts in power mode', () => {
     const insight = paceDurationInsight(peaks(300, 300), model(300, 20_000), 'power');
 
-    expect(insight?.text).toBe('Critical Power 300 W: roughly your power for a 30-minute race.');
+    expect(insight?.text).toBe(
+      'Critical Power 300 W: the highest power you can hold without steadily tiring.',
+    );
   });
 
   it('adds how far the 90-day 20-minute best is behind the all-time one when more than 5% slower', () => {
     const insight = paceDurationInsight(peaks(3.72, 4.0), model(3.8, 200), 'pace');
 
     expect(insight?.text).toBe(
-      'Critical Speed 04:23 /km: roughly your pace for a 30-minute race, and your recent 20-minute best is 7% slower than your all-time best.',
+      'Critical Speed 04:23 /km: the fastest pace you can hold without steadily tiring, and your recent 20-minute best is 7% slower than your all-time best.',
     );
     expect(words(insight!.text)).toBeLessThanOrEqual(25);
   });
