@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/check-react-compiler.mjs",
+    "build": "tsc -b && vite build",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "format": "biome format --write .",

@@ -130,7 +130,7 @@ tasks.register<Test>("performanceTest") {
 }
 
 // The image-level backup test (#103) is tagged `image`: it runs the built release image's own pg_dump against PostGIS 18,
-// so it needs an image first. `docker build -t stridehearth:local . && ./gradlew imageTest -Pimage=stridehearth:local`.
+// so it needs an image first; CI's image job runs it on each image it pushes. `docker build -t stridehearth:local . && ./gradlew imageTest -Pimage=stridehearth:local`.
 tasks.register<Test>("imageTest") {
     group = "verification"
     description = "Runs the built release image's pg_dump against a PostGIS 18 Testcontainer (-Pimage=<tag>; not part of check)"
@@ -246,6 +246,7 @@ val frontendBuild =
             "frontend/package-lock.json",
             "frontend/tsconfig.json",
             "frontend/vite.config.ts",
+            "frontend/scripts/requireReactCompiler.ts",
         )
         outputs.dir("frontend/dist")
     }
