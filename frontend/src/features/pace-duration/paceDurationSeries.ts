@@ -149,3 +149,11 @@ export function formatModelLegend(mode: PdcMode, fit: CriticalSpeedFitDto | null
     ? `CS ${formatPdcValue('pace', model.critical)} · D′ ${Math.round(model.reserve)} m`
     : `CP ${formatPdcValue('power', model.critical)} · W′ ${(model.reserve / 1000).toFixed(1)} kJ`;
 }
+
+/** What each axis means in words: the pace axis runs faster upwards, and the duration axis is logarithmic. */
+export const PDC_AXIS_TITLES: Readonly<
+  Record<PdcMode, { readonly x: string; readonly y: string }>
+> = {
+  pace: { x: 'Effort length (log scale)', y: 'Pace (higher is faster)' },
+  power: { x: 'Effort length (log scale)', y: 'Power (W)' },
+};
