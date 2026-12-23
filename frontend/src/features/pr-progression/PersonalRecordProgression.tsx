@@ -6,6 +6,7 @@ import { ErrorAlert } from '../../components/ErrorAlert';
 import { useColorScheme } from '../../lib/colorScheme';
 import { formatDate, formatDuration } from '../../lib/format';
 import { parseApiError } from '../../utils/error';
+import { ChartExplainer } from '../explainers/ChartExplainer';
 import { type MountedRenderer, useLazyRenderer } from '../telemetry/useLazyRenderer';
 import { loadProgressionChart } from './lazyProgressionChart';
 import type { ProgressionChartHandle } from './progressionChart';
@@ -14,7 +15,11 @@ import {
   defaultBenchmark,
   PROGRESSION_PLOT_HEIGHT_PX,
   progressionSteps,
+  prProgressionInsight,
 } from './progressionSeries';
+import { prProgressionExplainer } from './prProgressionExplainer';
+
+const HEADING_ID = 'pr-progression-heading';
 
 type ProgressionChartModule = typeof import('./progressionChart');
 
@@ -42,33 +47,37 @@ export function PersonalRecordProgression({ progression }: PersonalRecordProgres
 
   return (
     <section
-      aria-labelledby="pr-progression-heading"
+      aria-labelledby={HEADING_ID}
       className="mt-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3
-          id="pr-progression-heading"
-          className="text-sm font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400"
-        >
-          Personal Record Progression
-        </h3>
-        {selected && (
-          <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-            Benchmark Distance
-            <select
-              value={selected.benchmarkDistance}
-              onChange={(event) => setChosen(event.target.value as BenchmarkDistance)}
-              className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1"
-            >
-              {withRecords.map((p) => (
-                <option key={p.benchmarkDistance} value={p.benchmarkDistance}>
-                  {p.benchmarkName}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
+      <ChartExplainer
+        explainer={prProgressionExplainer}
+        headingId={HEADING_ID}
+        insight={
+          progression.status === 'success'
+            ? prProgressionInsight(progression.progressions)
+            : undefined
+        }
+        actions={
+          selected && (
+            <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              Benchmark Distance
+              <select
+                value={selected.benchmarkDistance}
+                onChange={(event) => setChosen(event.target.value as BenchmarkDistance)}
+                className="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1"
+              >
+                {withRecords.map((p) => (
+                  <option key={p.benchmarkDistance} value={p.benchmarkDistance}>
+                    {p.benchmarkName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        }
+        guideLink
+      />
       {match(progression)
         .with({ status: 'pending' }, () => (
           <p className="py-2 text-slate-500 dark:text-slate-400">Loading…</p>
@@ -83,7 +92,13 @@ export function PersonalRecordProgression({ progression }: PersonalRecordProgres
           selected ? (
             <ProgressionFigure progression={selected} />
           ) : (
-            <p className="py-2 text-slate-500 dark:text-slate-400">No records yet</p>
+            // The insight above says why there is no chart; this is the way to fix it.
+            <Link
+              to="/activities/import"
+              className="inline-block py-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Import Runs <span aria-hidden="true">→</span>
+            </Link>
           ),
         )}
     </section>

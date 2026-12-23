@@ -736,6 +736,16 @@ describe('Analytics charts moved from the Dashboard', () => {
     expect(within(month).getByText('Threshold-heavy')).toBeInTheDocument();
     expect(within(month).getByText('48%')).toHaveClass('text-amber-700');
     expect(within(month).getByText('44%')).toHaveClass('text-amber-700');
+    // Off target is said in words, so it never rests on the amber alone.
+    expect(within(month).getAllByText('too low')).toHaveLength(2);
+    expect(within(month).getByText('too high')).toBeInTheDocument();
+    expect(within(week).queryByText(/too (high|low)/)).not.toBeInTheDocument();
+    // The insight reads the 28-day window.
+    expect(
+      within(panel).getByText(
+        '28 days: 48% of your time is at threshold, against a 0–5% target. Slow your easy runs down.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('explains how to get a Load Focus when no running is zoned', async () => {
@@ -776,7 +786,9 @@ describe('Analytics charts moved from the Dashboard', () => {
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     expect(
-      within(panel).getByText(/How your running time splits into easy, threshold and hard effort/),
+      within(panel).getByText(
+        'How your running time splits between easy, threshold and high-intensity effort.',
+      ),
     ).toBeInTheDocument();
     const toggle = within(panel).getByRole('button', { name: 'How to read this' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -784,13 +796,13 @@ describe('Analytics charts moved from the Dashboard', () => {
     await user.click(toggle);
 
     expect(within(panel).getByRole('heading', { name: 'What to do with it' })).toBeInTheDocument();
-    // The empty state and the explanation's "What it needs" each name LTHR.
-    for (const lthr of within(panel).getAllByRole('button', { name: 'LTHR' })) {
-      expect(lthr).toHaveAccessibleDescription(/Lactate threshold heart rate/);
-    }
+    // The empty state marks LTHR and threshold pace as Terms; the explanation spells them out instead.
+    expect(within(panel).getAllByRole('button', { name: 'LTHR' })).toHaveLength(1);
+    expect(within(panel).getAllByRole('button', { name: 'threshold pace' })).toHaveLength(1);
+    expect(within(panel).getByText(/lactate threshold heart rate \(LTHR\)/)).toBeInTheDocument();
     expect(
       within(panel).getByText(
-        'The pill names your mix. Polarized, more zone 3 than zone 2, is the aim.',
+        'It ignores the targets: even 100% easy running is labelled Pyramidal.',
       ),
     ).toBeInTheDocument();
     sessionStorage.clear();
@@ -846,7 +858,20 @@ describe('Analytics charts moved from the Dashboard', () => {
       renderApp(PERFORMANCE, runner);
 
       const section = await progressionSection();
-      expect(within(section).getByText('No records yet')).toBeInTheDocument();
+      expect(
+        within(section).getByText('No records yet: import a Run of 400 m or more.'),
+      ).toBeInTheDocument();
+      expect(within(section).getByRole('link', { name: 'Import Runs' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+      expect(
+        within(section).getByText('How each of your Personal Records has improved over time.'),
+      ).toBeInTheDocument();
+      expect(within(section).getByRole('button', { name: 'How to read this' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
       expect(within(section).queryByRole('combobox')).not.toBeInTheDocument();
       expect(progressionCharts.all).toHaveLength(0);
     });
@@ -872,6 +897,9 @@ describe('Analytics charts moved from the Dashboard', () => {
       expect(within(section).getByRole('combobox', { name: 'Benchmark Distance' })).toHaveValue(
         'FIVE_KILOMETERS',
       );
+      expect(
+        within(section).getByText('Latest record: 5k, 25:00 on 1 Mar 2026 (−00:50).'),
+      ).toBeInTheDocument();
       expect(
         within(section)
           .getAllByRole('option')

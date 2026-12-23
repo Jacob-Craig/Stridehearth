@@ -10,10 +10,12 @@ import { ChartExplainer } from '../explainers/ChartExplainer';
 import { Term } from '../explainers/Term';
 import type { QueryState } from '../pace-duration/PaceDurationCurve';
 import {
+  corridorMiss,
   DISTRIBUTION_LABELS,
   formatCorridor,
   formatShare,
   formatZonedTime,
+  loadFocusInsight,
   type ZoneRow,
   zonedSeconds,
   zoneRows,
@@ -22,10 +24,10 @@ import { loadFocusExplainer } from './loadFocusExplainer';
 
 const HEADING_ID = 'load-focus-heading';
 
-/** Marker colour of each Seiler zone, light and dark. */
+/** Marker colour of each Seiler zone, light and dark; never amber, which marks a share off its target. */
 const ZONE_COLOURS = {
   1: 'bg-sky-500 dark:bg-sky-400',
-  2: 'bg-amber-500 dark:bg-amber-400',
+  2: 'bg-violet-500 dark:bg-violet-400',
   3: 'bg-rose-500 dark:bg-rose-400',
 } as const;
 
@@ -44,7 +46,12 @@ export function LoadFocusPanel({ loadFocus }: LoadFocusPanelProps) {
       aria-labelledby={HEADING_ID}
       className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"
     >
-      <ChartExplainer explainer={loadFocusExplainer} headingId={HEADING_ID} guideLink />
+      <ChartExplainer
+        explainer={loadFocusExplainer}
+        headingId={HEADING_ID}
+        insight={loadFocus.status === 'success' ? loadFocusInsight(loadFocus.data) : undefined}
+        guideLink
+      />
       {loadFocus.status === 'pending' ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
       ) : loadFocus.status === 'error' ? (
@@ -148,6 +155,7 @@ function ZoneRange({ row }: { row: ZoneRow }) {
   // A share is a part of the window's zoned time, so it is always within 0-1; the clamp is only defensive.
   const percent = row.share === null ? 0 : Math.min(100, Math.max(0, row.share * 100));
   const corridor = row.corridor;
+  const miss = corridorMiss(row);
   return (
     <li>
       <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
@@ -166,6 +174,13 @@ function ZoneRange({ row }: { row: ZoneRow }) {
           >
             {formatShare(row.share)}
           </span>
+          {/* Off target is said in words too, so it never rests on the amber alone. */}
+          {miss && (
+            <span className="text-amber-700 dark:text-amber-400">
+              {' '}
+              {miss === 'above' ? 'too high' : 'too low'}
+            </span>
+          )}
           {corridor && (
             <span className="text-slate-500 dark:text-slate-400">
               {' '}
