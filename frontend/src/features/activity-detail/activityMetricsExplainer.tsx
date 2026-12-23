@@ -35,13 +35,14 @@ export const activityMetricsExplainer: Explainer = {
   howToRead: (
     <ul>
       <li>
-        <Term id="training-load" />: one hour at threshold is about 100. Its tag names the method.
+        <Term id="training-load" />: one hour at threshold is about 100. Higher is harder, not
+        better.
       </li>
       <li>
-        Min <Term id="stamina" />: the least of your <Term id="d-prime" /> left. 0% means you
-        emptied it.
+        Min <Term id="stamina" />: your lowest <Term id="d-prime" /> left. Lower means a harder
+        push; 0% is empty.
       </li>
-      <li>A dash (—) has a note under it saying why, and what to do.</li>
+      <li>If one of these shows no value, its tile says why and what to do.</li>
     </ul>
   ),
   whatToDo: (

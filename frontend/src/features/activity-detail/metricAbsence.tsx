@@ -107,7 +107,8 @@ export const TRAINING_LOAD_ABSENCE: Readonly<Record<TrainingLoadUnavailableReaso
     fixAt: '/settings',
   },
   INCONSISTENT_THRESHOLDS: {
-    reason: 'Thresholds disagree: Max HR and LTHR must be above Resting HR.',
+    reason:
+      'Thresholds disagree: Max HR and lactate threshold heart rate (LTHR) must be above Resting HR.',
     fix: 'Correct them in Settings.',
     fixAt: '/settings',
   },

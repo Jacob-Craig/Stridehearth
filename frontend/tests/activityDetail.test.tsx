@@ -706,7 +706,9 @@ describe('/activities/$activityId summary', () => {
       });
 
       expect(tile).toHaveTextContent('No Training Load');
-      expect(tile).toHaveTextContent('Max HR and LTHR must be above Resting HR');
+      expect(tile).toHaveTextContent(
+        'Max HR and lactate threshold heart rate (LTHR) must be above Resting HR',
+      );
       expect(within(tile).getByRole('link', { name: /settings/i })).toHaveAttribute(
         'href',
         '/settings',
