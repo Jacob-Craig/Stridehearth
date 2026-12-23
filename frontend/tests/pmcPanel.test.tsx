@@ -267,6 +267,9 @@ describe('Performance Management Chart panel', () => {
       'href',
       '/settings',
     );
+    expect(
+      within(panel).getByText('ACWR needs 5 weeks of history; Monotony and Strain need a week.'),
+    ).toBeVisible();
     sessionStorage.clear();
   });
 

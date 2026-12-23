@@ -112,12 +112,11 @@ export const pmcExplainer: Explainer = {
           you know it.
         </li>
         <li>
-          Pace, for Runs: <Term id="threshold-pace">threshold pace</Term>.
-        </li>
-        <li>
-          Power: <Term id="cp">critical power</Term>.
+          Runs: <Term id="threshold-pace">threshold pace</Term>. Power, for Runs, Walks and Hikes:{' '}
+          <Term id="cp">critical power</Term>.
         </li>
         <li>Activities without a Training Load count as 0.</li>
+        <li>ACWR needs 5 weeks of history; Monotony and Strain need a week.</li>
       </ul>
     </>
   ),
