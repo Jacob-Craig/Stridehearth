@@ -497,8 +497,25 @@ describe('/activities/$activityId summary', () => {
       renderApp('/activities/42');
 
       const list = await screen.findByRole('list', { name: /summary metrics/i });
-      expect(within(list).getByText('NGP').closest('li')).toHaveTextContent('—');
-      expect(within(list).getByText('Efficiency Factor').closest('li')).toHaveTextContent('—');
+      for (const label of ['NGP', 'Efficiency Factor']) {
+        const tile = within(list).getByText(label).closest('li');
+        expect(tile).toHaveTextContent('—');
+        expect(tile).toHaveTextContent(DECOUPLING_ABSENCE.NO_PACE_DATA.reason);
+        expect(tile).toHaveTextContent(DECOUPLING_ABSENCE.NO_PACE_DATA.fix);
+      }
+    });
+
+    it('blames heart rate for a missing EF when the Run has an NGP', async () => {
+      const metrics = runMetrics({
+        efficiencyFactor: null,
+        aerobicDecouplingPercent: null,
+        decouplingUnavailableReason: 'NO_HEART_RATE',
+      });
+      const tile = await summaryTile(metrics, 'Efficiency Factor');
+
+      expect(tile).toHaveTextContent('—');
+      expect(tile).toHaveTextContent(DECOUPLING_ABSENCE.NO_HEART_RATE.reason);
+      expect(tile.previousElementSibling).toHaveTextContent(/^NGP[^—]+\/km$/);
     });
 
     it('shows the VO2max Estimate after Aerobic Decoupling to one decimal, with the uncorrected value in its Term', async () => {

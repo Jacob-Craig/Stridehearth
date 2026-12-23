@@ -30,6 +30,7 @@ import { ConditionsMetrics } from './ConditionsMetrics';
 import { DecouplingBadge } from './DecouplingBadge';
 import { IntervalsTable } from './IntervalsTable';
 import { LapsTable } from './LapsTable';
+import { type AbsenceCopy, AbsenceNote, paceMetricAbsence } from './metricAbsence';
 import { SECONDARY_BUTTON_CLASS } from './styles';
 import { TrainingLoadValue } from './TrainingLoadValue';
 import { Vo2maxValue } from './Vo2maxValue';
@@ -168,6 +169,22 @@ export function ActivityDetailPage({ userId, activity, telemetry }: ActivityDeta
 /** A summary tile: its React key, its label (a `Term` for a derived metric) and its value. */
 type SummaryTile = readonly [key: string, label: ReactNode, value: ReactNode];
 
+/** NGP's or Efficiency Factor's value, with the reason under its dash when the Run has none. */
+function PaceMetricValue({
+  value,
+  absence,
+}: {
+  readonly value: string;
+  readonly absence: AbsenceCopy | null;
+}) {
+  return (
+    <>
+      {value}
+      {absence && <AbsenceNote copy={absence} />}
+    </>
+  );
+}
+
 /**
  * The summary tiles, five per row on wide screens: the recorded metrics, then a Run's derived
  * metrics (NGP, Efficiency Factor, Aerobic Decoupling, VO2max Estimate) when it has them, then the Training Load
@@ -187,13 +204,25 @@ function SummaryMetrics({ activity }: { activity: ActivityDetailDto }) {
   const derived: readonly SummaryTile[] = [
     ...(runMetrics
       ? ([
-          ['ngp', <Term key="ngp" id="ngp" />, formatNgpPerKm(runMetrics.ngpMetersPerSecond)],
+          [
+            'ngp',
+            <Term key="ngp" id="ngp" />,
+            <PaceMetricValue
+              key="ngp"
+              value={formatNgpPerKm(runMetrics.ngpMetersPerSecond)}
+              absence={paceMetricAbsence('ngp', runMetrics)}
+            />,
+          ],
           [
             'ef',
             <Term key="ef" id="ef">
               Efficiency Factor
             </Term>,
-            formatEfficiencyFactor(runMetrics.efficiencyFactor),
+            <PaceMetricValue
+              key="ef"
+              value={formatEfficiencyFactor(runMetrics.efficiencyFactor)}
+              absence={paceMetricAbsence('ef', runMetrics)}
+            />,
           ],
           [
             'decoupling',

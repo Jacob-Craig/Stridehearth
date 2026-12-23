@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type {
   DecouplingUnavailableReason,
+  RunMetricsDto,
   TrainingLoadUnavailableReason,
   Vo2MaxUnavailableReason,
 } from '../../api/generated/types.gen';
@@ -116,21 +117,47 @@ export const TRAINING_LOAD_ABSENCE: Readonly<Record<TrainingLoadUnavailableReaso
   },
 };
 
-/** Power counts toward Training Load (RSS) only for these sports (GLOSSARY.md: Training Load Method). */
-const RSS_SPORTS: ReadonlySet<ActivitySport> = new Set(['RUN', 'WALK', 'HIKE']);
-
 const NO_USABLE_HEART_RATE: AbsenceCopy = {
   reason: 'No usable heart rate: it covers under 80% of the recording.',
   fix: TRAINING_LOAD_ABSENCE.NO_USABLE_STREAM.fix,
 };
 
-/** Why an Activity of `sport` has no Training Load; another sport's power never counts, so it is not blamed. */
+/** Power counts toward Training Load (RSS) only for these sports (GLOSSARY.md: Training Load Method). */
+const RSS_SPORTS: ReadonlySet<ActivitySport> = new Set(['RUN', 'WALK', 'HIKE']);
+
+/**
+ * Why an Activity of `sport` has no Training Load, blaming only what that sport is scored from: threshold pace counts
+ * for Runs alone, and power for Runs, Walks and Hikes.
+ */
 export function trainingLoadAbsence(
   reason: TrainingLoadUnavailableReason,
   sport: ActivitySport,
 ): AbsenceCopy {
-  if (reason === 'NO_USABLE_STREAM' && !RSS_SPORTS.has(sport)) return NO_USABLE_HEART_RATE;
-  return TRAINING_LOAD_ABSENCE[reason];
+  const copy = TRAINING_LOAD_ABSENCE[reason];
+  if (sport === 'RUN') return copy;
+  const usesPower = RSS_SPORTS.has(sport);
+  if (reason === 'NO_THRESHOLDS') {
+    return {
+      ...copy,
+      fix: usesPower
+        ? 'Add your critical power, or Max and Resting HR, in Settings.'
+        : 'Add Max and Resting HR in Settings.',
+    };
+  }
+  return reason === 'NO_USABLE_STREAM' && !usesPower ? NO_USABLE_HEART_RATE : copy;
+}
+
+/**
+ * Why a Run has no **Normalized Graded Pace** or **Efficiency Factor**, or null when it has the metric. The API sends
+ * no reason for these two, but each has a single cause: NGP needs only pace, and EF needs NGP and heart rate on 80% of
+ * Moving Time, the same checks that come first for Aerobic Decoupling.
+ */
+export function paceMetricAbsence(
+  metric: 'ngp' | 'ef',
+  { ngpMetersPerSecond, efficiencyFactor }: RunMetricsDto,
+): AbsenceCopy | null {
+  if (ngpMetersPerSecond === null) return DECOUPLING_ABSENCE.NO_PACE_DATA;
+  return metric === 'ef' && efficiencyFactor === null ? DECOUPLING_ABSENCE.NO_HEART_RATE : null;
 }
 
 const NOTE_CLASS = 'mt-1 block text-xs font-medium normal-case text-slate-600 dark:text-slate-400';

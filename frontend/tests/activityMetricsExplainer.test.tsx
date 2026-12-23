@@ -68,6 +68,20 @@ describe('trainingLoadAbsence', () => {
       TRAINING_LOAD_ABSENCE.NO_USABLE_STREAM,
     );
   });
+
+  it.each([
+    ['RUN', 'Add your threshold pace, or Max and Resting HR, in Settings.'],
+    ['WALK', 'Add your critical power, or Max and Resting HR, in Settings.'],
+    ['HIKE', 'Add your critical power, or Max and Resting HR, in Settings.'],
+    ['RIDE', 'Add Max and Resting HR in Settings.'],
+    ['SWIM', 'Add Max and Resting HR in Settings.'],
+    ['WORKOUT', 'Add Max and Resting HR in Settings.'],
+  ] as const)('asks a %s only for Thresholds that would score it', (sport, fix) => {
+    expect(trainingLoadAbsence('NO_THRESHOLDS', sport)).toEqual({
+      ...TRAINING_LOAD_ABSENCE.NO_THRESHOLDS,
+      fix,
+    });
+  });
 });
 
 function renderWithRouter(ui: React.ReactNode) {
