@@ -63,8 +63,8 @@ describe('loadFocusInsight', () => {
   });
 
   it('puts too much threshold first, with its share against the target', () => {
-    expect(loadFocusInsight(focus(window(140, 60, 0, 'THRESHOLD_HEAVY')))).toBe(
-      '28 days: 30% of your time is at threshold, against a ≤5% target. Slow your easy runs down.',
+    expect(loadFocusInsight(focus(window(140, 60, 0, 'PYRAMIDAL')))).toBe(
+      '28 days: 30% of your time is at threshold, against a 0–5% target. Slow your easy runs down.',
     );
   });
 
@@ -95,7 +95,7 @@ describe('loadFocusInsight', () => {
   it('keeps every sentence within the 25-word budget', () => {
     for (const w of [
       window(40, 0, 5, null),
-      window(140, 60, 0, 'THRESHOLD_HEAVY'),
+      window(140, 60, 0, 'PYRAMIDAL'),
       window(120, 2, 0, 'PYRAMIDAL'),
       window(90, 4, 6, 'POLARIZED'),
       window(70, 0, 30, 'POLARIZED'),
@@ -142,6 +142,21 @@ describe('prProgressionInsight', () => {
 
     expect(prProgressionInsight(progressions)).toBe(
       'Latest record: 10k, 01:00:12 on 3 May 2026 (−04:31).',
+    );
+  });
+
+  it('subtracts the times as shown, and never claims a gain of 00:00', () => {
+    const fiveK = (before: number, after: number) =>
+      prProgressionInsight([
+        progression('FIVE_KILOMETERS', '5k', 5000, [
+          step(1, '2026-01-01T08:00:00Z', before),
+          step(2, '2026-04-01T08:00:00Z', after),
+        ]),
+      ]);
+
+    expect(fiveK(1500.6, 1499.4)).toBe('Latest record: 5k, 24:59 on 1 Apr 2026 (−00:02).');
+    expect(fiveK(1500.3, 1500.1)).toBe(
+      'Latest record: 5k, 25:00 on 1 Apr 2026 (faster by under a second).',
     );
   });
 

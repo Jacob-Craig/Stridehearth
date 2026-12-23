@@ -743,7 +743,7 @@ describe('Analytics charts moved from the Dashboard', () => {
     // The insight reads the 28-day window.
     expect(
       within(panel).getByText(
-        '28 days: 48% of your time is at threshold, against a ≤5% target. Slow your easy runs down.',
+        '28 days: 48% of your time is at threshold, against a 0–5% target. Slow your easy runs down.',
       ),
     ).toBeInTheDocument();
   });

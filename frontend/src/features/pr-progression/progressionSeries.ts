@@ -35,9 +35,10 @@ export function prProgressionInsight(progressions: readonly BenchmarkProgression
   const record = progression.records[index]!;
   const previous = progression.records[index - 1];
   const set = `${progression.benchmarkName}, ${formatDuration(record.elapsedTimeSeconds)} on ${formatDate(record.activityStartedAt)}`;
-  return previous
-    ? `Latest record: ${set} (−${formatDuration(previous.elapsedTimeSeconds - record.elapsedTimeSeconds)}).`
-    : `Latest record: ${set}, your first at that distance.`;
+  if (!previous) return `Latest record: ${set}, your first at that distance.`;
+  // Subtracted as shown (whole seconds), so the difference always agrees with the two times.
+  const gain = Math.round(previous.elapsedTimeSeconds) - Math.round(record.elapsedTimeSeconds);
+  return `Latest record: ${set} (${gain > 0 ? `−${formatDuration(gain)}` : 'faster by under a second'}).`;
 }
 
 /** Height of the chart's canvas; the React card reserves the same slot. */

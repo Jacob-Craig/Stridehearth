@@ -103,8 +103,11 @@ export function loadFocusInsight(focus: LoadFocusResponseDto): string | null {
     return `28 days: only ${formatZonedTime(zoned)} of zoned running. A label needs ${formatZonedTime(focus.minLabelledSeconds)}: record more Runs with heart rate or pace.`;
   }
   const [, threshold, high] = zoneRows(window, focus.corridors);
-  const against = (row: ZoneRow) =>
-    row.corridor ? `, against a ${formatCorridor(row.corridor)} target` : '';
+  // A full range, "0–5%", reads more easily in a sentence than the rows' compact "≤5%".
+  const against = ({ corridor }: ZoneRow) =>
+    corridor
+      ? `, against a ${Math.round(corridor.lowerShare * 100)}–${Math.round(corridor.upperShare * 100)}% target`
+      : '';
   if (threshold && corridorMiss(threshold) === 'above') {
     return `28 days: ${formatShare(threshold.share)} of your time is at threshold${against(threshold)}. Slow your easy runs down.`;
   }
