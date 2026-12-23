@@ -37,14 +37,26 @@ class PostgresClientMajorScriptTest {
     fun `a compose PostGIS major newer than the client fails`() {
         val result = check(18, "imresamu/postgis:19-3.6@sha256:abc")
         assertNotEquals(0, result.exitCode)
-        // The wording is the script's to change; what must stay is that the error names both majors.
-        assertTrue("18" in result.stderr && "19" in result.stderr, result.output)
+        assertError(result, Regex("POSTGRES_CLIENT_MAJOR is 18\\b.*deploy/compose\\.yaml pins PostGIS 19\\b"))
     }
 
     @Test
     fun `a missing postgis image fails`() {
         val result = check(18, "redis:8")
         assertNotEquals(0, result.exitCode)
-        assertTrue(result.stderr.contains("postgis", ignoreCase = true), result.output)
+        assertError(result, Regex("No 'postgis:<major>.*' image found in deploy/compose\\.yaml"))
+    }
+
+    /** The script's only output is one GitHub error annotation saying [what]. */
+    private fun assertError(
+        result: ProcessResult,
+        what: Regex,
+    ) {
+        val error =
+            result.output
+                .trim()
+                .lines()
+                .single()
+        assertTrue(error.startsWith("::error::") && what.containsMatchIn(error), result.output)
     }
 }

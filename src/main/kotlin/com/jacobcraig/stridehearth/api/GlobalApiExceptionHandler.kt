@@ -8,6 +8,7 @@ import com.jacobcraig.stridehearth.users.REGISTRATION_CLOSED_MESSAGE
 import com.jacobcraig.stridehearth.users.RegistrationClosedException
 import com.jacobcraig.stridehearth.users.TooManyAttemptsException
 import com.jacobcraig.stridehearth.users.UserAlreadyExistsException
+import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.http.HttpHeaders
@@ -23,12 +24,14 @@ import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import org.springframework.web.util.DisconnectedClientHelper
 
 /** The message of a `CONCURRENT_CHANGE` [ApiErrorResponse]: the request lost a database lock and can be retried. */
 const val CONCURRENT_CHANGE_MESSAGE = "Another change to your activities is in progress. Please try again."
@@ -86,6 +89,11 @@ class GlobalApiExceptionHandler : ResponseEntityExceptionHandler() {
         statusCode: HttpStatusCode,
         request: WebRequest,
     ): ResponseEntity<Any>? {
+        if (statusCode.is5xxServerError) {
+            val committed = (request as? ServletWebRequest)?.response?.isCommitted == true
+            logServerError(ex, committed)
+            if (committed) return null
+        }
         val envelope =
             body as? ApiErrorResponse
                 ?: ApiErrorResponse(kind = apiErrorKindOf(statusCode), message = messageOf(ex, body, statusCode))
@@ -221,14 +229,37 @@ class GlobalApiExceptionHandler : ResponseEntityExceptionHandler() {
             ),
         )
 
-    /** Any exception nothing above handles. Its message may hold internals, so only the log sees it. */
+    /**
+     * Any exception nothing above handles. Its message may hold internals, so only the log sees it. Null, for no body,
+     * when part of the response has already been sent.
+     */
     @ExceptionHandler(Exception::class)
-    fun handleUnexpected(ex: Exception): ResponseEntity<ApiErrorResponse> {
-        log.error("Unhandled exception", ex)
+    fun handleUnexpected(
+        ex: Exception,
+        response: HttpServletResponse,
+    ): ResponseEntity<ApiErrorResponse>? {
+        logServerError(ex, response.isCommitted)
+        if (response.isCommitted) return null
         return ResponseEntity
             .status(HttpStatus.INTERNAL_SERVER_ERROR)
             .contentType(MediaType.APPLICATION_JSON)
             .body(ApiErrorResponse(kind = ApiErrorKind.INTERNAL_ERROR, message = INTERNAL_ERROR_MESSAGE))
+    }
+
+    /**
+     * Logs [ex], which is answered with a 5xx, at ERROR, unless it says the client went away. That is routine once the
+     * response has started (a closed tab, a map panned past its tiles), so it is DEBUG. Before that it may also be a
+     * failure of the Server's own that only looks like one, such as reading past the end of a file, so it is a WARN.
+     */
+    private fun logServerError(
+        ex: Exception,
+        committed: Boolean,
+    ) {
+        when {
+            !DisconnectedClientHelper.isClientDisconnectedException(ex) -> log.error("Unhandled exception", ex)
+            committed -> log.debug("The client went away before the whole response was sent: {}", ex.toString())
+            else -> log.warn("The client seems to have gone away before it was answered: {}", ex.toString())
+        }
     }
 
     private companion object {

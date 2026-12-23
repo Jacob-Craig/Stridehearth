@@ -27,8 +27,9 @@ import kotlin.test.assertTrue
  * The run fails if the shipped renderer misses a target that passes today: the tile p95 targets (300 ms to z12, 600 ms
  * from z13) on the one-at-a-time tiles at every zoom, with warm and with cold PostgreSQL buffers, and the tile size on
  * every zoom. #122's multi-threaded draw brought z15, z16 and the cold-buffer z13 and z14 tiles under target, in three
- * idle-machine runs out of three. Concurrent load still misses and stays report-only, marked "known, #130" in the
- * tables (the per-zoom p95 table shows which zoom misses). The heatmap route write is report-only too. Timings are only meaningful on an idle machine.
+ * idle-machine runs out of three. Concurrent load still misses and stays report-only, accepted in ADR-0008 and marked
+ * "known, ADR-0008" in the tables (the per-zoom p95 table shows which zoom misses). The heatmap route write is report-only
+ * too. Timings are only meaningful on an idle machine.
  *
  * The enforced targets assume the host they were measured on (ADR-0008): an Apple M5 with 10 cores, so 5 draw threads
  * by default. z15, z16 and the cold-buffer z13 and z14 tiles have the least headroom and lean on those threads; a host
@@ -560,7 +561,7 @@ class HeatmapPerformanceHarness {
         ) = when {
             met -> "met"
             enforced -> "**MISSED**"
-            else -> "**MISSED** (known, #130)"
+            else -> "**MISSED** (known, ADR-0008)"
         }
     }
 }

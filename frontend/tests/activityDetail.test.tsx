@@ -16,7 +16,17 @@ import type {
   RunMetricsDto,
   UserResponseDto,
 } from '../src/api/generated/types.gen';
-import { zActivityTelemetryStreamsDto } from '../src/api/generated/zod.gen';
+import {
+  zActivityTelemetryStreamsDto,
+  zDecouplingUnavailableReason,
+  zTrainingLoadUnavailableReason,
+  zVo2MaxUnavailableReason,
+} from '../src/api/generated/zod.gen';
+import {
+  DECOUPLING_ABSENCE,
+  TRAINING_LOAD_ABSENCE,
+  VO2MAX_ABSENCE,
+} from '../src/features/activity-detail/metricAbsence';
 import { describeActivityChange } from '../src/lib/activityChange';
 import { createAppRouter } from '../src/router';
 
@@ -447,21 +457,30 @@ describe('/activities/$activityId summary', () => {
       expect(within(tile).getByText('Coupled')).toBeInTheDocument();
     });
 
-    it.each([
-      ['NO_HEART_RATE', 'No heart rate'],
-      ['HEART_RATE_GAP_IN_HALF', 'Heart rate missing in one half'],
-      ['TOO_SHORT', 'Needs 30 min of running'],
-      ['NOT_STEADY', 'Pace too variable'],
-      ['NO_PACE_DATA', 'No pace data'],
-    ] as const)('explains why decoupling is unavailable: %s', async (reason, copy) => {
+    it.each(zDecouplingUnavailableReason.options)(
+      'explains why decoupling is unavailable, and the fix: %s',
+      async (reason) => {
+        const tile = await summaryTile(
+          runMetrics({ aerobicDecouplingPercent: null, decouplingUnavailableReason: reason }),
+          'Aerobic Decoupling',
+        );
+
+        expect(tile).toHaveTextContent('—');
+        expect(tile).toHaveTextContent(DECOUPLING_ABSENCE[reason].reason);
+        expect(tile).toHaveTextContent(DECOUPLING_ABSENCE[reason].fix);
+        expect(within(tile).queryByText(/Coupled|Drifting/)).toBeNull();
+      },
+    );
+
+    it('reads the not-steady reason in plain words', async () => {
       const tile = await summaryTile(
-        runMetrics({ aerobicDecouplingPercent: null, decouplingUnavailableReason: reason }),
+        runMetrics({ aerobicDecouplingPercent: null, decouplingUnavailableReason: 'NOT_STEADY' }),
         'Aerobic Decoupling',
       );
 
-      expect(tile).toHaveTextContent('—');
-      expect(tile).toHaveTextContent(copy);
-      expect(within(tile).queryByText(/Coupled|Drifting/)).toBeNull();
+      expect(tile).toHaveTextContent(
+        'Not steady: pace varied too much. Steady runs of 30 min or more give a value.',
+      );
     });
 
     it('shows dashes for NGP and EF a Run could not compute', async () => {
@@ -478,8 +497,25 @@ describe('/activities/$activityId summary', () => {
       renderApp('/activities/42');
 
       const list = await screen.findByRole('list', { name: /summary metrics/i });
-      expect(within(list).getByText('NGP').closest('li')).toHaveTextContent('—');
-      expect(within(list).getByText('Efficiency Factor').closest('li')).toHaveTextContent('—');
+      for (const label of ['NGP', 'Efficiency Factor']) {
+        const tile = within(list).getByText(label).closest('li');
+        expect(tile).toHaveTextContent('—');
+        expect(tile).toHaveTextContent(DECOUPLING_ABSENCE.NO_PACE_DATA.reason);
+        expect(tile).toHaveTextContent(DECOUPLING_ABSENCE.NO_PACE_DATA.fix);
+      }
+    });
+
+    it('blames heart rate for a missing EF when the Run has an NGP', async () => {
+      const metrics = runMetrics({
+        efficiencyFactor: null,
+        aerobicDecouplingPercent: null,
+        decouplingUnavailableReason: 'NO_HEART_RATE',
+      });
+      const tile = await summaryTile(metrics, 'Efficiency Factor');
+
+      expect(tile).toHaveTextContent('—');
+      expect(tile).toHaveTextContent(DECOUPLING_ABSENCE.NO_HEART_RATE.reason);
+      expect(tile.previousElementSibling).toHaveTextContent(/^NGP[^—]+\/km$/);
     });
 
     it('shows the VO2max Estimate after Aerobic Decoupling to one decimal, with the uncorrected value in its Term', async () => {
@@ -491,7 +527,7 @@ describe('/activities/$activityId summary', () => {
       expect(tile.previousElementSibling).toHaveTextContent('Aerobic Decoupling');
       expect(tile).toHaveTextContent('52.1');
       expect(within(tile).getByRole('button', { name: '52.1' })).toHaveAccessibleDescription(
-        /Before the Correction Factor: 50\.3 ml\/kg\/min\.$/,
+        /Before adjusting to match your race results: 50\.3 ml\/kg\/min\.$/,
       );
     });
 
@@ -502,22 +538,24 @@ describe('/activities/$activityId summary', () => {
       expect(tile).toHaveTextContent('Uncorrected');
     });
 
-    it.each([
-      ['NO_PACE_DATA', 'No pace data'],
-      ['NO_HEART_RATE', 'No heart rate'],
-      ['TOO_SHORT', 'Needs 20 min of running'],
-      ['TOO_HILLY', 'Too hilly'],
-      ['NOT_STEADY', 'Pace too variable'],
-      ['INTENSITY_TOO_LOW', 'Too easy to estimate'],
-      ['TOO_FEW_SEGMENTS', 'Too little steady running'],
-      ['OUT_OF_RANGE', 'Outside the plausible range'],
-    ] as const)('explains why there is no VO2max Estimate: %s', async (reason, copy) => {
-      const tile = await summaryTile(runMetrics({ vo2maxUnavailableReason: reason }), 'VO2max');
+    it.each(zVo2MaxUnavailableReason.options)(
+      'explains why there is no VO2max Estimate, and the fix: %s',
+      async (reason) => {
+        const copy = VO2MAX_ABSENCE[reason];
+        const tile = await summaryTile(runMetrics({ vo2maxUnavailableReason: reason }), 'VO2max');
 
-      expect(tile).toHaveTextContent('—');
-      expect(tile).toHaveTextContent(copy);
-      expect(within(tile).queryByRole('link')).toBeNull();
-    });
+        expect(tile).toHaveTextContent('—');
+        expect(tile).toHaveTextContent(copy.reason);
+        const link = within(tile).queryByRole('link');
+        if (copy.fixAt) {
+          expect(link).toHaveAccessibleName(copy.fix);
+          expect(link).toHaveAttribute('href', copy.fixAt);
+        } else {
+          expect(link).toBeNull();
+          expect(tile).toHaveTextContent(copy.fix);
+        }
+      },
+    );
 
     it('links a missing heart-rate Threshold to the settings page', async () => {
       const tile = await summaryTile(
@@ -525,8 +563,9 @@ describe('/activities/$activityId summary', () => {
         'VO2max',
       );
 
+      expect(tile).toHaveTextContent('No heart-rate Thresholds');
       expect(
-        within(tile).getByRole('link', { name: 'Set your Max and Resting HR' }),
+        within(tile).getByRole('link', { name: 'Add Max and Resting HR in Settings.' }),
       ).toHaveAttribute('href', '/settings');
     });
 
@@ -534,6 +573,47 @@ describe('/activities/$activityId summary', () => {
       const tile = await summaryTile(runMetrics(), 'VO2max');
 
       expect(tile).toHaveTextContent(/^VO2max—$/);
+    });
+
+    it('makes every derived tile label a Term and explains them below the tiles', async () => {
+      stubActivity(
+        detail({
+          runMetrics: runMetrics(),
+          trainingLoad: { value: 87.4, method: 'RTSS' },
+          minStaminaPct: 24.6,
+        }),
+      );
+      renderApp('/activities/42');
+
+      const list = await screen.findByRole('list', { name: /summary metrics/i });
+      for (const label of [
+        'NGP',
+        'Efficiency Factor',
+        'Aerobic Decoupling',
+        'VO2max',
+        'Training Load',
+        'Min Stamina',
+      ]) {
+        expect(within(list).getByRole('button', { name: label })).toHaveAccessibleDescription();
+      }
+      const explainer = screen.getByRole('region', { name: 'About these metrics' });
+      expect(within(explainer).getByRole('button', { name: 'How to read this' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    });
+
+    it('leaves no native title tooltip on the page', async () => {
+      stubActivity(
+        detail({
+          runMetrics: runMetrics({ vo2maxEstimateRaw: 50.34, vo2maxEstimate: 52.06 }),
+          trainingLoad: { value: 87.4, method: 'RTSS' },
+        }),
+      );
+      renderApp('/activities/42');
+
+      await screen.findByRole('list', { name: /summary metrics/i });
+      expect(document.querySelector('[title]')).toBeNull();
     });
 
     it('adds no Run metric tiles without Run metrics', async () => {
@@ -546,6 +626,7 @@ describe('/activities/$activityId summary', () => {
       expect(within(list).queryByText('Efficiency Factor')).toBeNull();
       expect(within(list).queryByText('Aerobic Decoupling')).toBeNull();
       expect(within(list).queryByText('VO2max')).toBeNull();
+      expect(screen.queryByRole('region', { name: 'About these metrics' })).toBeNull();
     });
   });
 
@@ -570,15 +651,31 @@ describe('/activities/$activityId summary', () => {
       },
     );
 
-    it.each([
-      ['NO_ACTIVITY_DETAILS', 'No Activity Details recorded'],
-      ['NO_USABLE_STREAM', 'No usable heart rate or power'],
-    ] as const)('explains why there is no Training Load: %s', async (reason, copy) => {
-      const tile = await trainingLoadTile({ trainingLoadUnavailableReason: reason });
+    it.each(zTrainingLoadUnavailableReason.options)(
+      'explains why there is no Training Load, and the fix: %s',
+      async (reason) => {
+        const copy = TRAINING_LOAD_ABSENCE[reason];
+        const tile = await trainingLoadTile({ trainingLoadUnavailableReason: reason });
 
-      expect(tile).toHaveTextContent('No Training Load');
-      expect(tile).toHaveTextContent(copy);
-      expect(within(tile).queryByRole('link')).toBeNull();
+        expect(tile).toHaveTextContent('No Training Load');
+        expect(tile).toHaveTextContent(copy.reason);
+        const link = within(tile).queryByRole('link');
+        if (copy.fixAt) {
+          expect(link).toHaveAccessibleName(copy.fix);
+          expect(link).toHaveAttribute('href', copy.fixAt);
+        } else {
+          expect(link).toBeNull();
+          expect(tile).toHaveTextContent(copy.fix);
+        }
+      },
+    );
+
+    it('makes the Training Load Method a Term', async () => {
+      const tile = await trainingLoadTile({ trainingLoad: { value: 87.4, method: 'RTSS' } });
+
+      expect(within(tile).getByRole('button', { name: 'rTSS' })).toHaveAccessibleDescription(
+        /threshold pace/,
+      );
     });
 
     it.each(['RIDE', 'SWIM', 'WORKOUT'] as const)(
@@ -609,19 +706,22 @@ describe('/activities/$activityId summary', () => {
       });
 
       expect(tile).toHaveTextContent('No Training Load');
-      expect(
-        within(tile).getByRole('link', {
-          name: /max and threshold heart rate must be above resting/i,
-        }),
-      ).toHaveAttribute('href', '/settings');
-      expect(tile).not.toHaveTextContent(/set your thresholds/i);
+      expect(tile).toHaveTextContent(
+        'Max HR and lactate threshold heart rate (LTHR) must be above Resting HR',
+      );
+      expect(within(tile).getByRole('link', { name: /settings/i })).toHaveAttribute(
+        'href',
+        '/settings',
+      );
+      expect(tile).not.toHaveTextContent(/missing thresholds/i);
     });
 
     it('links to the settings page when Thresholds are missing', async () => {
       const tile = await trainingLoadTile({ trainingLoadUnavailableReason: 'NO_THRESHOLDS' });
 
       expect(tile).toHaveTextContent('No Training Load');
-      expect(within(tile).getByRole('link', { name: /set your thresholds/i })).toHaveAttribute(
+      expect(tile).toHaveTextContent('Missing Thresholds');
+      expect(within(tile).getByRole('link', { name: /settings/i })).toHaveAttribute(
         'href',
         '/settings',
       );
@@ -682,6 +782,15 @@ describe('/activities/$activityId summary', () => {
         'Heat Acclimation50%',
         'Altitude Acclimation7%',
       ]);
+      for (const [label, defines] of [
+        ['Temperature', /6 °C for wrist heat/],
+        ['Heat Acclimation', /22 °C/],
+        ['Altitude Acclimation', /800 m/],
+      ] as const) {
+        expect(
+          within(await conditionsList()).getByRole('button', { name: label }),
+        ).toHaveAccessibleDescription(defines);
+      }
     });
 
     it('rounds temperatures to whole degrees and never shows a negative zero', async () => {
@@ -965,6 +1074,13 @@ describe('/activities/$activityId Intervals', () => {
     renderApp('/activities/42');
 
     const table = await screen.findByRole('table', { name: /intervals/i });
+    // The Grade-Adjusted pace and Decoupling columns define themselves.
+    expect(within(table).getByRole('button', { name: 'Pace' })).toHaveAccessibleDescription(
+      /Grade-Adjusted Pace/,
+    );
+    expect(within(table).getByRole('button', { name: 'Decoupling' })).toHaveAccessibleDescription(
+      /Efficiency Factor/,
+    );
     const [, work, recovery] = within(table).getAllByRole('row');
     expect(work).toHaveAttribute('data-kind', 'WORK');
     expect(work).toHaveTextContent('Work');

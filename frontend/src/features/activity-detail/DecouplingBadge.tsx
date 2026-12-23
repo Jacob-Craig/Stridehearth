@@ -1,10 +1,6 @@
 import type { RunMetricsDto } from '../../api/generated/types.gen';
-import {
-  decouplingStatus,
-  formatDecouplingPercent,
-  formatDecouplingUnavailableReason,
-  MISSING,
-} from '../../lib/format';
+import { decouplingStatus, formatDecouplingPercent, MISSING } from '../../lib/format';
+import { AbsenceNote, DECOUPLING_ABSENCE } from './metricAbsence';
 
 const STATUS_STYLES = {
   coupled: {
@@ -20,7 +16,7 @@ const STATUS_STYLES = {
 /**
  * A Run's **Aerobic Decoupling**: the percentage with a green "Coupled" badge below 5 % or an amber
  * "Drifting" badge at 5 % or more (the words carry the meaning, not only the colour), or a dash
- * with the reason it is unavailable.
+ * with the reason it is unavailable and how to get one.
  */
 export function DecouplingBadge({
   runMetrics,
@@ -35,11 +31,7 @@ export function DecouplingBadge({
     return (
       <>
         {MISSING}
-        {reason && (
-          <span className="mt-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
-            {formatDecouplingUnavailableReason(reason)}
-          </span>
-        )}
+        {reason && <AbsenceNote copy={DECOUPLING_ABSENCE[reason]} />}
       </>
     );
   }

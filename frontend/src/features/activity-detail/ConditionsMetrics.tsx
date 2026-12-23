@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import type { ActivityConditionsDto } from '../../api/generated/types.gen';
 import { formatAltitudeM, formatStaminaPercent, formatTemperatureC } from '../../lib/format';
+import { Term } from '../explainers/Term';
 
 interface Tile {
-  readonly label: string;
+  readonly key: string;
+  /** The tile's label, a `Term` where the glossary defines it. */
+  readonly label: ReactNode;
   readonly value: ReactNode;
   readonly note?: string;
 }
@@ -28,19 +31,25 @@ export function ConditionsMetrics({ conditions }: { conditions: ActivityConditio
   const tiles: Tile[] = [];
   if (ambientTemperatureC != null && deviceTemperatureC != null) {
     tiles.push({
-      label: 'Temperature',
+      key: 'temperature',
+      label: <Term id="ambient-temperature">Temperature</Term>,
       value: `≈${formatTemperatureC(ambientTemperatureC)}`,
       note: `watch ${formatTemperatureC(deviceTemperatureC)}, −${formatTemperatureC(wristHeatCorrectionC)} wrist correction`,
     });
   }
   if (meanAltitudeM != null)
-    tiles.push({ label: 'Avg Altitude', value: formatAltitudeM(meanAltitudeM) });
+    tiles.push({ key: 'altitude', label: 'Avg Altitude', value: formatAltitudeM(meanAltitudeM) });
   if (heatAcclimationPct != null && heatAcclimationPct > 0) {
-    tiles.push({ label: 'Heat Acclimation', value: formatStaminaPercent(heatAcclimationPct) });
+    tiles.push({
+      key: 'heat-acclimation',
+      label: <Term id="heat-acclimation" />,
+      value: formatStaminaPercent(heatAcclimationPct),
+    });
   }
   if (altitudeAcclimationPct != null && altitudeAcclimationPct > 0) {
     tiles.push({
-      label: 'Altitude Acclimation',
+      key: 'altitude-acclimation',
+      label: <Term id="altitude-acclimation" />,
       value: formatStaminaPercent(altitudeAcclimationPct),
     });
   }
@@ -55,12 +64,12 @@ export function ConditionsMetrics({ conditions }: { conditions: ActivityConditio
         Conditions
       </h2>
       <ul aria-label="Conditions" className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        {tiles.map(({ label, value, note }) => (
+        {tiles.map(({ key, label, value, note }) => (
           <li
-            key={label}
+            key={key}
             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm"
           >
-            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400 [&_button]:text-left [&_button]:uppercase">
               {label}
             </span>
             <span className="mt-1 block text-xl font-bold tabular-nums">{value}</span>
