@@ -24,7 +24,7 @@ export const loadFocusExplainer: Explainer = {
       <li>
         The label (Polarized, Pyramidal or Threshold-heavy) compares the zones with each other.
       </li>
-      <li>It ignores the targets, so nothing but easy running is labelled Pyramidal.</li>
+      <li>It ignores the targets: even 100% easy running is labelled Pyramidal.</li>
     </ul>
   ),
   whatToDo: (
