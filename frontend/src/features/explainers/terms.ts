@@ -143,7 +143,7 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Max HR',
     expansion: 'Maximum heart rate',
     definition:
-      'The highest heart rate, in bpm, you reach in an all-out effort. With Resting HR it lets us estimate your VO2max.',
+      'The highest heart rate, in bpm, you reach in an all-out effort. With Resting HR it lets us estimate your aerobic fitness (VO2max).',
   },
   // Threshold: resting HR.
   'resting-hr': {
@@ -151,7 +151,7 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Resting HR',
     expansion: 'Resting heart rate',
     definition:
-      'Your heart rate, in bpm, when fully at rest, such as just after waking. With Max HR it lets us estimate your VO2max.',
+      'Your heart rate, in bpm, when fully at rest, such as on waking. With Max HR it lets us estimate your aerobic fitness (VO2max).',
   },
   // Threshold: threshold pace; pace Zones and rTSS Training Load use it.
   'threshold-pace': {

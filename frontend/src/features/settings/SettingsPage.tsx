@@ -1,4 +1,12 @@
-import { type FormEvent, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   browserTimeZone,
   useAcceptProposal,
@@ -18,7 +26,10 @@ import type {
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { formatDate } from '../../lib/format';
 import { parseApiError } from '../../utils/error';
+import { ChartExplainer } from '../explainers/ChartExplainer';
+import { Term } from '../explainers/Term';
 import { formatPace, parsePace } from './pace';
+import { THRESHOLD_GUIDE, thresholdsExplainer, unsetText, ZONE_PURPOSES } from './thresholdGuide';
 
 const KINDS: readonly ThresholdKind[] = [
   'LTHR',
@@ -29,11 +40,11 @@ const KINDS: readonly ThresholdKind[] = [
 ];
 
 const KIND_LABELS: Readonly<Record<ThresholdKind, string>> = {
-  MAX_HR: 'Max HR',
-  RESTING_HR: 'Resting HR',
-  LTHR: 'LTHR',
-  THRESHOLD_PACE: 'Threshold pace',
-  CRITICAL_POWER: 'Critical power',
+  MAX_HR: THRESHOLD_GUIDE.MAX_HR.label,
+  RESTING_HR: THRESHOLD_GUIDE.RESTING_HR.label,
+  LTHR: THRESHOLD_GUIDE.LTHR.label,
+  THRESHOLD_PACE: THRESHOLD_GUIDE.THRESHOLD_PACE.label,
+  CRITICAL_POWER: THRESHOLD_GUIDE.CRITICAL_POWER.label,
 };
 
 /** What a suggestion's `source` code reads as; an unknown code is shown as sent. */
@@ -94,6 +105,9 @@ const inputClass =
 const primaryButtonClass =
   'rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50';
 const tableClass = 'w-full text-left text-sm';
+const hintClass = 'text-sm text-slate-600 dark:text-slate-400';
+const linkButtonClass =
+  'font-semibold text-blue-600 dark:text-blue-400 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
 const theadClass = 'bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400';
 
 interface SettingsPageProps {
@@ -104,6 +118,8 @@ interface SettingsPageProps {
 
 /** The athlete's settings: time zone, **Thresholds** with their history, **Zones** and suggested updates. */
 export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps) {
+  const entryForm = useRef<EntryFormHandle>(null);
+  const zonePurposesId = useId();
   return (
     <div className="space-y-6">
       <header className="border-b border-slate-200 dark:border-slate-800 pb-4">
@@ -120,17 +136,35 @@ export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <CurrentThresholds userId={userId} thresholds={thresholds} />
+        <CurrentThresholds userId={userId} thresholds={thresholds} formRef={entryForm} />
         <TimeZoneSetting userId={userId} timeZone={timeZone} />
       </div>
 
       <section aria-labelledby="zones-heading" className="space-y-3">
-        <h2 id="zones-heading" className="text-lg font-semibold">
-          Zones
-        </h2>
+        <div>
+          <h2 id="zones-heading" className="text-lg font-semibold">
+            Zones
+          </h2>
+          {(thresholds.heartRateZones !== null || thresholds.paceZones !== null) && (
+            // One caption for both tables, not a column, so the ranges keep their width on a phone.
+            <p id={zonePurposesId} className={hintClass}>
+              {ZONE_PURPOSES.map((purpose, i) => `Z${i + 1} ${purpose}`).join(' · ')}. Seiler zones
+              group the five into easy (1), threshold (2) and hard (3); Polarized Load Focus uses
+              them.
+            </p>
+          )}
+        </div>
         <div className="grid gap-6 lg:grid-cols-2">
-          <HeartRateZones zones={thresholds.heartRateZones} />
-          <PaceZones zones={thresholds.paceZones} />
+          <HeartRateZones
+            zones={thresholds.heartRateZones}
+            purposesId={zonePurposesId}
+            onAdd={() => entryForm.current?.start('LTHR')}
+          />
+          <PaceZones
+            zones={thresholds.paceZones}
+            purposesId={zonePurposesId}
+            onAdd={() => entryForm.current?.start('THRESHOLD_PACE')}
+          />
         </div>
       </section>
 
@@ -158,7 +192,9 @@ function SuggestedUpdates({
         Suggested updates
       </h2>
       <p className="text-sm text-slate-700 dark:text-slate-300">
-        Estimated from your Activities. Nothing changes unless you accept it.
+        Suggested from your recent hard efforts, by your <Term id="cs">Critical Speed</Term> or{' '}
+        <Term id="cp">Critical Power</Term>. Accept to use it from that date; dismiss and we won’t
+        suggest a value within 3% of it again.
       </p>
       {failure && <ErrorAlert>{parseApiError(failure).generalError}</ErrorAlert>}
       <ul className="divide-y divide-blue-200 dark:divide-blue-900">
@@ -198,12 +234,20 @@ function SuggestedUpdates({
   );
 }
 
+/** What a Zones empty state uses to start an entry in the Add-an-entry form. */
+interface EntryFormHandle {
+  /** Selects a Threshold, clears what was typed for another one and focuses the value. */
+  start(kind: ThresholdKind): void;
+}
+
 function CurrentThresholds({
   userId,
   thresholds,
+  formRef,
 }: {
   readonly userId: number | undefined;
   readonly thresholds: AthleteThresholdsResponseDto;
+  readonly formRef: Ref<EntryFormHandle>;
 }) {
   const { current } = thresholds;
   const values: ReadonlyArray<[ThresholdKind, number | null]> = [
@@ -215,25 +259,25 @@ function CurrentThresholds({
   ];
   return (
     <section aria-labelledby="thresholds-heading" className={cardClass}>
-      <h2 id="thresholds-heading" className="text-lg font-semibold">
-        Thresholds
-      </h2>
-      {thresholds.entries.length === 0 && (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          No Thresholds recorded yet. Add your LTHR or threshold pace to see your Zones.
-        </p>
-      )}
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+      <ChartExplainer explainer={thresholdsExplainer} headingId="thresholds-heading" guideLink />
+      {/* One row per Threshold, so an unset one's "unlocks" line has the card's width to wrap in. */}
+      <dl className="grid grid-cols-[6.75rem_1fr] items-baseline gap-x-3 gap-y-1.5 text-sm">
         {values.map(([kind, value]) => (
-          <div key={kind}>
-            <dt className="text-slate-500 dark:text-slate-400">{KIND_LABELS[kind]}</dt>
-            <dd className="font-medium tabular-nums">
-              {value === null ? '—' : formatThreshold(kind, value)}
-            </dd>
+          <div key={kind} className="contents">
+            <dt className="text-slate-500 dark:text-slate-400">
+              <Term id={THRESHOLD_GUIDE[kind].termId}>{KIND_LABELS[kind]}</Term>
+            </dt>
+            {value === null ? (
+              <dd className="text-xs text-slate-500 dark:text-slate-400">
+                — <span>{unsetText(kind)}</span>
+              </dd>
+            ) : (
+              <dd className="font-medium tabular-nums">{formatThreshold(kind, value)}</dd>
+            )}
           </div>
         ))}
       </dl>
-      <AddEntryForm userId={userId} />
+      <AddEntryForm userId={userId} ref={formRef} />
     </section>
   );
 }
@@ -241,13 +285,36 @@ function CurrentThresholds({
 /** The Server's valid range for a threshold pace, as speeds in m/s (16:40 to 2:05 per km). */
 const THRESHOLD_SPEED_RANGE = { min: 1.0, max: 8.0 };
 
-function AddEntryForm({ userId }: { readonly userId: number | undefined }) {
+function AddEntryForm({
+  userId,
+  ref,
+}: {
+  readonly userId: number | undefined;
+  readonly ref: Ref<EntryFormHandle>;
+}) {
   const record = useRecordThreshold(userId);
+  const dateHintId = useId();
+  const valueHintId = useId();
+  const valueRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<ThresholdKind>('LTHR');
   const [effectiveDate, setEffectiveDate] = useState(today);
   const [value, setValue] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+
+  // A value or an error belongs to the Threshold it was typed for, so neither outlives a new choice.
+  const selectKind = (next: ThresholdKind) => {
+    setKind(next);
+    setValue('');
+    setLocalError(null);
+    record.reset();
+  };
+  useImperativeHandle(ref, () => ({
+    start: (next) => {
+      selectKind(next);
+      valueRef.current?.focus();
+    },
+  }));
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -297,11 +364,7 @@ function AddEntryForm({ userId }: { readonly userId: number | undefined }) {
           <span>Threshold</span>
           <select
             value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as ThresholdKind);
-              setValue('');
-              setLocalError(null);
-            }}
+            onChange={(e) => selectKind(e.target.value as ThresholdKind)}
             className={inputClass}
           >
             {KINDS.map((k) => (
@@ -318,6 +381,7 @@ function AddEntryForm({ userId }: { readonly userId: number | undefined }) {
             required
             value={effectiveDate}
             onChange={(e) => setEffectiveDate(e.target.value)}
+            aria-describedby={dateHintId}
             className={inputClass}
           />
           {dateError && <span className="text-red-600 dark:text-red-400">{dateError}</span>}
@@ -325,7 +389,9 @@ function AddEntryForm({ userId }: { readonly userId: number | undefined }) {
         <label className="flex flex-col gap-1 text-sm">
           <span>{VALUE_LABELS[kind]}</span>
           <input
+            ref={valueRef}
             type="text"
+            aria-describedby={valueHintId}
             inputMode={kind === 'THRESHOLD_PACE' ? 'text' : 'decimal'}
             placeholder={kind === 'THRESHOLD_PACE' ? '4:30' : undefined}
             value={value}
@@ -334,6 +400,13 @@ function AddEntryForm({ userId }: { readonly userId: number | undefined }) {
           />
           {valueError && <span className="text-red-600 dark:text-red-400">{valueError}</span>}
         </label>
+        {/* Full width, so the hints read as sentences rather than narrow columns. */}
+        <div className={`space-y-1 sm:col-span-3 ${hintClass}`}>
+          <p id={dateHintId}>
+            The date this became true. Analytics from this date on are recalculated.
+          </p>
+          <p id={valueHintId}>How to measure: {THRESHOLD_GUIDE[kind].howToMeasure}</p>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={record.isPending} className={primaryButtonClass}>
@@ -412,17 +485,50 @@ function TimeZoneSetting({
   );
 }
 
-function HeartRateZones({ zones }: { readonly zones: readonly HeartRateZoneDto[] | null }) {
+/**
+ * Why a Zones table is empty and a button that starts an entry for the Threshold it needs, whose measuring
+ * hint then shows under Value.
+ */
+function ZonesEmptyState({
+  children,
+  action,
+  onAdd,
+}: {
+  readonly children: ReactNode;
+  readonly action: string;
+  readonly onAdd: () => void;
+}) {
+  return (
+    <p className={hintClass}>
+      {children}{' '}
+      <button type="button" onClick={onAdd} className={linkButtonClass}>
+        {action}
+      </button>
+    </p>
+  );
+}
+
+function HeartRateZones({
+  zones,
+  purposesId,
+  onAdd,
+}: {
+  readonly zones: readonly HeartRateZoneDto[] | null;
+  readonly purposesId: string;
+  readonly onAdd: () => void;
+}) {
   return (
     <div className={cardClass}>
       <h3 className="font-semibold">Heart rate</h3>
       {zones === null ? (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Record an LTHR to see your heart-rate zones.
-        </p>
+        <ZonesEmptyState action="Add LTHR" onAdd={onAdd}>
+          Heart-rate Zones need your <Term id="lthr" /> (lactate-threshold heart rate). How to
+          measure: {THRESHOLD_GUIDE.LTHR.howToMeasure}
+        </ZonesEmptyState>
       ) : (
         <ZoneTable
           caption="Heart-rate zones"
+          purposesId={purposesId}
           rows={zones.map((zone) => ({
             zone: zone.zone,
             range: heartRateRange(zone),
@@ -434,17 +540,26 @@ function HeartRateZones({ zones }: { readonly zones: readonly HeartRateZoneDto[]
   );
 }
 
-function PaceZones({ zones }: { readonly zones: readonly PaceZoneDto[] | null }) {
+function PaceZones({
+  zones,
+  purposesId,
+  onAdd,
+}: {
+  readonly zones: readonly PaceZoneDto[] | null;
+  readonly purposesId: string;
+  readonly onAdd: () => void;
+}) {
   return (
     <div className={cardClass}>
       <h3 className="font-semibold">Pace</h3>
       {zones === null ? (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Record a threshold pace to see your pace zones.
-        </p>
+        <ZonesEmptyState action="Add threshold pace" onAdd={onAdd}>
+          Pace Zones need your <Term id="threshold-pace">threshold pace</Term>.
+        </ZonesEmptyState>
       ) : (
         <ZoneTable
           caption="Pace zones"
+          purposesId={purposesId}
           rows={zones.map((zone) => ({
             zone: zone.zone,
             range: paceRange(zone),
@@ -458,13 +573,16 @@ function PaceZones({ zones }: { readonly zones: readonly PaceZoneDto[] | null })
 
 function ZoneTable({
   caption,
+  purposesId,
   rows,
 }: {
   readonly caption: string;
+  /** The id of the caption that says what each Zone is for. */
+  readonly purposesId: string;
   readonly rows: ReadonlyArray<{ zone: number; range: string; seilerZone: number }>;
 }) {
   return (
-    <table className={tableClass}>
+    <table className={tableClass} aria-describedby={purposesId}>
       <caption className="sr-only">{caption}</caption>
       <thead className={theadClass}>
         <tr>
@@ -475,7 +593,7 @@ function ZoneTable({
             Range
           </th>
           <th scope="col" className="px-3 py-2 font-medium">
-            Seiler zone
+            <Term id="seiler-zone" />
           </th>
         </tr>
       </thead>

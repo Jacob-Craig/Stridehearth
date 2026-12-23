@@ -1,5 +1,6 @@
 package com.jacobcraig.stridehearth.users
 
+import com.jacobcraig.stridehearth.api.AUTHENTICATION_REQUIRED_MESSAGE
 import com.jacobcraig.stridehearth.api.ApiErrorKind
 import com.jacobcraig.stridehearth.api.ApiErrorResponse
 import com.jacobcraig.stridehearth.api.CSRF_REJECTED_MESSAGE
@@ -100,7 +101,7 @@ class SecurityConfig(
             }.exceptionHandling { ex ->
                 ex
                     .authenticationEntryPoint { _, response, _ ->
-                        writeError(response, HttpStatus.UNAUTHORIZED, ApiErrorKind.UNAUTHORIZED, "Authentication required")
+                        writeError(response, HttpStatus.UNAUTHORIZED, ApiErrorKind.UNAUTHORIZED, AUTHENTICATION_REQUIRED_MESSAGE)
                     }.accessDeniedHandler { _, response, denied ->
                         // CsrfFilter reports a missing or stale token here too, and that is the usual cause.
                         val message = if (denied is CsrfException) CSRF_REJECTED_MESSAGE else FORBIDDEN_MESSAGE

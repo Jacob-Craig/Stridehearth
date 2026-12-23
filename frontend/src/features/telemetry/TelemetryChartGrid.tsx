@@ -36,8 +36,7 @@ interface TelemetryChartGridProps {
 
 /** The points one chart plots. */
 type SeriesPlot =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly points: XySeries };
+  { readonly kind: 'loading' } | { readonly kind: 'ready'; readonly points: XySeries };
 
 const plotOf = (chartData: ChartData, index: number): SeriesPlot =>
   match(chartData)
