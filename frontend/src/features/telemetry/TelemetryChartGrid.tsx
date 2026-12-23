@@ -1,6 +1,9 @@
+import { Info } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { match } from 'ts-pattern';
 import { useColorScheme } from '../../lib/colorScheme';
+import { Term } from '../explainers/Term';
+import type { TermId } from '../explainers/terms';
 import { CHART_CAPTION_HEIGHT_PX, CHART_CARD_HEIGHT_PX, CHART_PLOT_HEIGHT_PX } from './chartLayout';
 import { loadUplotChart } from './lazyRenderers';
 import type { XySeries } from './lttb';
@@ -15,6 +18,9 @@ type UplotChartModule = typeof import('./uplotChart');
 
 /** Charts below this many are usually below the fold, under the route map. */
 const CHARTS_ABOVE_FOLD = 2;
+
+/** The derived series whose caption label is a `Term`, by series id; a sensor's name needs no definition. */
+const SERIES_TERMS: Readonly<Partial<Record<string, TermId>>> = { stamina: 'stamina' };
 
 interface TelemetryChartGridProps {
   /** The elapsed-time stream of the **Activity Details**. */
@@ -106,6 +112,7 @@ function TelemetryChartCard({
     latestOverlayVisible.current = overlayVisible;
   });
   const title = `${series.label} (${series.unit})`;
+  const term = SERIES_TERMS[series.id];
   const points = plot.kind === 'ready' ? plot.points : null;
   const samples = useMemo(() => ({ x: t, y: series.values }), [t, series]);
   const overlaySamples = useMemo(
@@ -181,12 +188,19 @@ function TelemetryChartCard({
           className="flex items-center justify-between px-3 text-xs"
         >
           <span className="flex shrink-0 items-center gap-2">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">{title}</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {term ? (
+                <>
+                  <Term id={term}>{series.label}</Term> ({series.unit})
+                </>
+              ) : (
+                title
+              )}
+            </span>
             {series.overlay && (
               <button
                 type="button"
                 aria-pressed={overlayVisible}
-                title="Grade-Adjusted Pace"
                 onClick={() => setOverlayVisible((visible) => !visible)}
                 className={`rounded px-1.5 py-0.5 font-semibold ring-1 transition-colors ${
                   overlayVisible
@@ -196,6 +210,13 @@ function TelemetryChartCard({
               >
                 {series.overlay.label}
               </button>
+            )}
+            {series.overlay && (
+              // The toggle's own name stays "GAP"; its definition sits on this icon beside it.
+              <Term id="gap">
+                <Info aria-hidden="true" className="size-3.5 text-slate-500 dark:text-slate-400" />
+                <span className="sr-only">What is {series.overlay.label}?</span>
+              </Term>
             )}
           </span>
           <output

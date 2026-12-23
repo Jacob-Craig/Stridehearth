@@ -1,3 +1,4 @@
+import { activityMetricsExplainer } from '../activity-detail/activityMetricsExplainer';
 import { loadFocusExplainer } from '../load-focus/loadFocusExplainer';
 import { pmcExplainer } from '../pmc/pmcExplainer';
 import { thresholdsExplainer } from '../settings/thresholdGuide';
@@ -11,5 +12,6 @@ import type { Explainer } from './explainer';
 export const EXPLAINERS: readonly Explainer[] = [
   pmcExplainer,
   loadFocusExplainer,
+  activityMetricsExplainer,
   thresholdsExplainer,
 ];

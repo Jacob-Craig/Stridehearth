@@ -34,7 +34,7 @@ export function BestEffortsTable({ bestEfforts, selected, onToggle }: BestEffort
     <TableSection
       headingId="best-efforts-heading"
       title="Best Efforts"
-      description="Select a Best Effort to highlight where in the Activity it was achieved."
+      description="Your fastest stretch for each standard distance in this activity; select one to highlight where it was."
       columns={COLUMNS}
     >
       {bestEfforts.map((effort) => (
