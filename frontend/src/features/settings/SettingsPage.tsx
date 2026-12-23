@@ -261,24 +261,19 @@ function CurrentThresholds({
     <section aria-labelledby="thresholds-heading" className={cardClass}>
       <ChartExplainer explainer={thresholdsExplainer} headingId="thresholds-heading" guideLink />
       {/* One row per Threshold, so an unset one's "unlocks" line has the card's width to wrap in. */}
-      <dl className="grid grid-cols-[6.75rem_1fr] gap-x-3 gap-y-1.5 text-sm">
+      <dl className="grid grid-cols-[6.75rem_1fr] items-baseline gap-x-3 gap-y-1.5 text-sm">
         {values.map(([kind, value]) => (
           <div key={kind} className="contents">
             <dt className="text-slate-500 dark:text-slate-400">
               <Term id={THRESHOLD_GUIDE[kind].termId}>{KIND_LABELS[kind]}</Term>
             </dt>
-            <dd className="font-medium tabular-nums">
-              {value === null ? (
-                <>
-                  —{' '}
-                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                    {unsetText(kind)}
-                  </span>
-                </>
-              ) : (
-                formatThreshold(kind, value)
-              )}
-            </dd>
+            {value === null ? (
+              <dd className="text-xs text-slate-500 dark:text-slate-400">
+                — <span>{unsetText(kind)}</span>
+              </dd>
+            ) : (
+              <dd className="font-medium tabular-nums">{formatThreshold(kind, value)}</dd>
+            )}
           </div>
         ))}
       </dl>
