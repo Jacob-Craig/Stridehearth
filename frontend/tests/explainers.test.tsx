@@ -1,3 +1,9 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,11 +30,18 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+/** The explainer inside a router's context, so its Guide link resolves while it renders synchronously. */
 function renderExplainer(props: Partial<Parameters<typeof ChartExplainer>[0]> = {}) {
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  });
   return render(
-    <section aria-labelledby="example-heading">
-      <ChartExplainer explainer={EXAMPLE} headingId="example-heading" {...props} />
-    </section>,
+    <RouterContextProvider router={router}>
+      <section aria-labelledby="example-heading">
+        <ChartExplainer explainer={EXAMPLE} headingId="example-heading" {...props} />
+      </section>
+    </RouterContextProvider>,
   );
 }
 

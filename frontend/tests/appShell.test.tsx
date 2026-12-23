@@ -70,6 +70,7 @@ describe('AppShell navigation menu', () => {
         .map((link) => link.textContent),
     ).toEqual([
       'Dashboard',
+      'Analytics',
       'Activities',
       'Heatmap',
       'Manage',

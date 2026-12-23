@@ -259,7 +259,7 @@ Foster's weekly strain: the sum of the last 7 days' Daily Loads times their Mono
 _Avoid_: Weekly load, stress
 
 **Polarized Load Focus**:
-The share of an athlete's Run time in each of Seiler's three Zones over the 7 and over the 28 days ending on a day, that day included, shown on the Dashboard against its target corridors: 75–85 % in zone 1 (easy), 0–5 % in zone 2 (threshold) and 15–20 % in zone 3 (high). Each Run's moving time is placed in Zones against the Thresholds in force on its date, by heart rate and LTHR when heart rate covers the Run, else by Grade-Adjusted Pace and threshold pace; a Run with neither adds nothing. Runs only. Derived per Run and recomputed when its Activity Details or the athlete's Thresholds change; the windows are added up when read.
+The share of an athlete's Run time in each of Seiler's three Zones over the 7 and over the 28 days ending on a day, that day included, shown in Analytics against its target corridors: 75–85 % in zone 1 (easy), 0–5 % in zone 2 (threshold) and 15–20 % in zone 3 (high). Each Run's moving time is placed in Zones against the Thresholds in force on its date, by heart rate and LTHR when heart rate covers the Run, else by Grade-Adjusted Pace and threshold pace; a Run with neither adds nothing. Runs only. Derived per Run and recomputed when its Activity Details or the athlete's Thresholds change; the windows are added up when read.
 _Avoid_: Training distribution, EPOC focus, load balance
 
 **Intensity Distribution**:
@@ -332,8 +332,12 @@ How much longer, in percent from −5 to +5, a Race Split Plan's second half tak
 _Avoid_: Pacing bias, fade
 
 **Dashboard**:
-The athlete's primary landing view summarizing Personal Records, aggregate training volume, and performance trends across recorded Activities.
+The athlete's landing view: their Personal Records and at most one compact headline tile per Analytics chart (such as today's Form and Form Zone, or today's 5K Race Prognosis), each linking to its chart. It holds no full charts.
 _Avoid_: Statistics page, homepage, stats hub
+
+**Analytics**:
+The section of the app holding an athlete's charts, grouped by the question they answer (Training Load, Performance, Racing), with a Guide that explains each chart and term. New charts go here, never onto the Dashboard (ADR-0018).
+_Avoid_: Stats, Insights, Reports
 
 **Heatmap**:
 A world map showing how densely one athlete's Activity routes overlap, limited to the Activities chosen by a Heatmap Filter. Activities without a route take no part in it.

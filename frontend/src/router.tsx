@@ -26,6 +26,14 @@ import {
   ActivityDetailRoute,
   activityDetailQueries,
 } from './features/activity-detail/ActivityDetailRoute';
+import { AnalyticsLayout } from './features/analytics/AnalyticsLayout';
+import {
+  analyticsQueries,
+  PerformanceRoute,
+  RacingRoute,
+  TrainingLoadRoute,
+} from './features/analytics/AnalyticsPages';
+import { GuideRoute } from './features/analytics/GuideRoute';
 import { HeatmapRoute } from './features/heatmap/HeatmapRoute';
 import { ImportHistoryRoute, importHistoryQueries } from './features/import/ImportHistoryRoute';
 import { ImportRoute } from './features/import/ImportRoute';
@@ -126,22 +134,82 @@ export const dashboardRoute = createRoute({
     const queries = dashboardQueries(context.user.id);
     return Promise.all([
       context.queryClient.ensureQueryData(queries.dashboard),
-      // Prefetched so the chart draws with the page, but never awaited into a failure: a PMC that
-      // cannot be loaded shows its error inside its own panel.
+      // What the headline tiles read is prefetched so they fill with the page, but never awaited into a
+      // failure: a headline that cannot be loaded says so inside its own tile.
       context.queryClient.prefetchQuery(queries.pmc),
-      // So is the Polarized Load Focus, whose panel shows its own error.
       context.queryClient.prefetchQuery(queries.loadFocus),
-      // The progression is fetched alongside but never fails the route: its card shows its own error.
-      context.queryClient.prefetchQuery(queries.progression),
-      // So is the Pace-Duration Curve, whose section shows its own error.
-      context.queryClient.prefetchQuery(queries.peakEfforts),
       context.queryClient.prefetchQuery(queries.criticalSpeed),
-      // So is today's Race Prognosis, whose card shows its own error and queries race-day conditions itself.
       context.queryClient.prefetchQuery(queries.racePrognosis),
     ]);
   },
   component: DashboardRoute,
   errorComponent: routeErrorComponent('Your Dashboard could not be loaded'),
+});
+
+export const analyticsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/analytics',
+  component: AnalyticsLayout,
+});
+
+export const analyticsIndexRoute = createRoute({
+  getParentRoute: () => analyticsRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/analytics/training-load' });
+  },
+});
+
+export const analyticsTrainingLoadRoute = createRoute({
+  getParentRoute: () => analyticsRoute,
+  path: '/training-load',
+  loader: ({ context }) => {
+    const queries = analyticsQueries(context.user.id).trainingLoad;
+    return Promise.all([
+      // Prefetched so the chart draws with the page, but never awaited into a failure: a PMC that
+      // cannot be loaded shows its error inside its own panel.
+      context.queryClient.prefetchQuery(queries.pmc),
+      // So is the Polarized Load Focus, whose panel shows its own error.
+      context.queryClient.prefetchQuery(queries.loadFocus),
+    ]);
+  },
+  component: TrainingLoadRoute,
+  errorComponent: routeErrorComponent('Your Training Load could not be loaded'),
+});
+
+export const analyticsPerformanceRoute = createRoute({
+  getParentRoute: () => analyticsRoute,
+  path: '/performance',
+  loader: ({ context }) => {
+    const queries = analyticsQueries(context.user.id).performance;
+    return Promise.all([
+      // The Pace-Duration Curve is fetched alongside but never fails the route: its section shows its own
+      // error.
+      context.queryClient.prefetchQuery(queries.peakEfforts),
+      context.queryClient.prefetchQuery(queries.criticalSpeed),
+      // So is the progression, whose card shows its own error.
+      context.queryClient.prefetchQuery(queries.progression),
+    ]);
+  },
+  component: PerformanceRoute,
+  errorComponent: routeErrorComponent('Your Performance could not be loaded'),
+});
+
+export const analyticsRacingRoute = createRoute({
+  getParentRoute: () => analyticsRoute,
+  path: '/racing',
+  loader: ({ context }) =>
+    // Today's Race Prognosis never fails the route: its card shows its own error and queries race-day
+    // conditions itself.
+    context.queryClient.prefetchQuery(analyticsQueries(context.user.id).racing.racePrognosis),
+  component: RacingRoute,
+  errorComponent: routeErrorComponent('Your Racing analytics could not be loaded'),
+});
+
+export const analyticsGuideRoute = createRoute({
+  getParentRoute: () => analyticsRoute,
+  path: '/guide',
+  component: GuideRoute,
 });
 
 const activitiesSearchSchema = z.object({
@@ -283,6 +351,13 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
     authenticatedRoute.addChildren([
       indexRoute,
       dashboardRoute,
+      analyticsRoute.addChildren([
+        analyticsIndexRoute,
+        analyticsTrainingLoadRoute,
+        analyticsPerformanceRoute,
+        analyticsRacingRoute,
+        analyticsGuideRoute,
+      ]),
       activitiesRoute,
       activitiesManageRoute,
       activitiesImportRoute,

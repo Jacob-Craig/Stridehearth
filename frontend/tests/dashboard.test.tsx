@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  CriticalSpeedFitDto,
+  CriticalSpeedResponseDto,
   DashboardResponseDto,
   LoadFocusResponseDto,
   LoadFocusWindowDto,
@@ -12,6 +14,7 @@ import type {
   PersonalRecordSlotDto,
   PersonalRecordStepDto,
   PmcResponseDto,
+  RacePredictionDto,
   RacePrognosisResponseDto,
   UserResponseDto,
 } from '../src/api/generated/types.gen';
@@ -74,6 +77,8 @@ const step = (activityId: number, startedAt: string, seconds: number): PersonalR
   elapsedTimeSeconds: seconds,
 });
 
+const TRAINING_LOAD = '/analytics/training-load';
+const PERFORMANCE = '/analytics/performance';
 const DASHBOARD_URL = '/api/dashboard';
 const PROGRESSION_URL = '/api/athlete/personal-record-progression';
 const PMC_URL = '/api/athlete/pmc';
@@ -125,7 +130,7 @@ function loadFocusWith(
 const NO_LOAD_FOCUS = loadFocusWith(focusWindow(0, 0, 0, null), focusWindow(0, 0, 0, null));
 const NO_RACE_PROGNOSIS: RacePrognosisResponseDto = { current: null, days: [] };
 
-const NO_CRITICAL_SPEED = {
+const NO_CRITICAL_SPEED: CriticalSpeedResponseDto = {
   asOf: '2026-11-24',
   windowDays: 90,
   pace: {
@@ -137,6 +142,47 @@ const NO_CRITICAL_SPEED = {
     rSquared: null,
   },
   power: null,
+};
+
+const criticalSpeedWith = (pace: CriticalSpeedFitDto): CriticalSpeedResponseDto => ({
+  ...NO_CRITICAL_SPEED,
+  pace,
+});
+
+const prediction = (
+  distance: RacePredictionDto['distance'],
+  meters: number,
+  seconds: number,
+): RacePredictionDto => ({
+  distance,
+  meters,
+  vdotSeconds: seconds,
+  predictedSeconds: seconds,
+  enduranceFactor: 1,
+  courseFactor: 1,
+});
+
+const PROGNOSIS_TODAY: RacePrognosisResponseDto = {
+  current: {
+    day: '2026-11-20',
+    effectiveVo2max: 50,
+    marathonShapePct: 80,
+    predictions: [
+      prediction('FIVE_K', 5000, 1215),
+      prediction('TEN_K', 10000, 2530),
+      prediction('HALF_MARATHON', 21097.5, 5702),
+      prediction('MARATHON', 42195, 12000),
+    ],
+  },
+  days: [
+    {
+      day: '2026-11-20',
+      fiveKSeconds: 1215,
+      tenKSeconds: 2530,
+      halfSeconds: 5702,
+      marathonSeconds: 12000,
+    },
+  ],
 };
 
 // An athlete whose time zone is already set, so the app sends no one-off time-zone request.
@@ -161,14 +207,16 @@ function stubDashboardApi(
   ],
   pmc: ReadonlyArray<Stubbed<PmcResponseDto>> = [NO_PMC],
   loadFocus: ReadonlyArray<Stubbed<LoadFocusResponseDto>> = [NO_LOAD_FOCUS],
+  criticalSpeed: ReadonlyArray<Stubbed<CriticalSpeedResponseDto>> = [NO_CRITICAL_SPEED],
+  racePrognosis: ReadonlyArray<Stubbed<RacePrognosisResponseDto>> = [NO_RACE_PROGNOSIS],
 ) {
   const lists: Record<string, ReadonlyArray<Stubbed<object>>> = {
     [DASHBOARD_URL]: responses,
     [PROGRESSION_URL]: progressions,
     [PMC_URL]: pmc,
     [PEAK_EFFORTS_URL]: [NO_PEAK_EFFORTS],
-    [CRITICAL_SPEED_URL]: [NO_CRITICAL_SPEED],
-    [RACE_PROGNOSIS_URL]: [NO_RACE_PROGNOSIS],
+    [CRITICAL_SPEED_URL]: criticalSpeed,
+    [RACE_PROGNOSIS_URL]: racePrognosis,
     [LOAD_FOCUS_URL]: loadFocus,
   };
   const served = new Map<string, number>();
@@ -216,6 +264,16 @@ async function findCard(benchmarkName: string) {
   return screen.findByRole('article', { name: benchmarkName });
 }
 
+async function prCards() {
+  const section = await screen.findByRole('region', { name: 'Running Personal Records' });
+  return within(section).getAllByRole('article');
+}
+
+async function findTile(title: string) {
+  const section = await screen.findByRole('region', { name: 'Today at a glance' });
+  return within(section).getByRole('article', { name: title });
+}
+
 describe('Dashboard', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
@@ -237,11 +295,11 @@ describe('Dashboard', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders all six benchmark slots as empty states, the PMC panel and the Weekly placeholder', async () => {
+  it('renders all six benchmark slots as empty states, the four headline tiles and the Weekly placeholder', async () => {
     stubDashboardApi([dashboardWith({})]);
     renderApp('/dashboard', runner);
 
-    const cards = await screen.findAllByRole('article');
+    const cards = await prCards();
     expect(cards.map((c) => within(c).getByRole('heading').textContent)).toEqual([
       '400m',
       '1k',
@@ -258,10 +316,250 @@ describe('Dashboard', () => {
     expect(
       screen.getByRole('heading', { name: /weekly activity summary.*coming soon/i }),
     ).toBeInTheDocument();
+    const tiles = within(screen.getByRole('region', { name: 'Today at a glance' }));
     expect(
-      screen.getByRole('heading', { name: 'Performance Management Chart' }),
-    ).toBeInTheDocument();
+      tiles.getAllByRole('article').map((tile) => within(tile).getByRole('heading').textContent),
+    ).toEqual(['Form today', 'Training focus', 'Race Prognosis', 'Critical Speed']);
+    // The full charts have moved to Analytics, and the Dashboard says where.
+    expect(
+      screen.queryByRole('heading', { name: 'Performance Management Chart' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Personal Record Progression' }),
+    ).not.toBeInTheDocument();
+    expect(tiles.getByRole('link', { name: 'Analytics' })).toHaveAttribute('href', '/analytics');
     expect(screen.queryByText(/performance trends/i)).not.toBeInTheDocument();
+  });
+
+  it('links each headline tile to its chart on its Analytics page', async () => {
+    stubDashboardApi([dashboardWith({})]);
+    renderApp('/dashboard', runner);
+
+    const tile = await findTile('Form today');
+    expect(
+      within(tile).getByRole('link', { name: 'View chart: Performance Management Chart' }),
+    ).toHaveAttribute('href', '/analytics/training-load#pmc-heading');
+    expect(
+      within(await findTile('Training focus')).getByRole('link', {
+        name: 'View chart: Polarized Load Focus',
+      }),
+    ).toHaveAttribute('href', '/analytics/training-load#load-focus-heading');
+    expect(
+      within(await findTile('Race Prognosis')).getByRole('link', {
+        name: 'View chart: Race Prognosis',
+      }),
+    ).toHaveAttribute('href', '/analytics/racing#race-prognosis-heading');
+    expect(
+      within(await findTile('Critical Speed')).getByRole('link', {
+        name: 'View chart: Pace-Duration Curve',
+      }),
+    ).toHaveAttribute('href', '/analytics/performance#pdc-heading');
+    expect(screen.getByRole('link', { name: 'Personal Record Progression' })).toHaveAttribute(
+      'href',
+      '/analytics/performance#pr-progression-heading',
+    );
+  });
+
+  describe('headline tiles', () => {
+    it("shows today's Form and Form Zone, with Fitness and its 7-day change", async () => {
+      const pmc = pmcSeries(30);
+      const today = pmc.days.at(-1)!;
+      const weekAgo = pmc.days.at(-8)!;
+      pmc.days[pmc.days.length - 1] = { ...today, tsb: -12.34, ctl: weekAgo.ctl + 1.26 };
+      stubDashboardApi([dashboardWith({})], undefined, [pmc]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Form today');
+      await waitFor(() => expect(within(tile).getByText('-12.3')).toBeInTheDocument());
+      expect(within(tile).getByText('Optimal')).toBeInTheDocument();
+      expect(within(tile).getByText('Building fitness.')).toBeInTheDocument();
+      expect(tile).toHaveTextContent(
+        `Fitness (CTL) ${(weekAgo.ctl + 1.26).toFixed(1)} · ↑up 1.3 in 7 days`,
+      );
+      expect(
+        within(tile).getByRole('button', { name: 'Fitness (CTL)' }),
+      ).toHaveAccessibleDescription(/CTL, Chronic Training Load: Your Fitness/);
+    });
+
+    it('says Form needs runs and Thresholds, and links to both', async () => {
+      stubDashboardApi([dashboardWith({})]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Form today');
+      expect(
+        await within(tile).findByText(/no training load yet: it needs runs and your thresholds/i),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import a run' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+      expect(within(tile).getByRole('link', { name: 'Set your Thresholds' })).toHaveAttribute(
+        'href',
+        '/settings',
+      );
+    });
+
+    it("shows the 28-day window's Intensity Distribution", async () => {
+      stubDashboardApi([dashboardWith({})], undefined, undefined, [
+        loadFocusWith(
+          focusWindow(80, 4, 16, 'POLARIZED'),
+          focusWindow(110, 120, 20, 'THRESHOLD_HEAVY'),
+        ),
+      ]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Training focus');
+      expect(await within(tile).findByText('Threshold-heavy')).toBeInTheDocument();
+      expect(
+        within(tile).getByText('At least as much threshold running as easy.'),
+      ).toBeInTheDocument();
+      expect(within(tile).getByText('4 h 10 min zoned in 28 days')).toBeInTheDocument();
+    });
+
+    it('says there is no zoned running, and links to both fixes', async () => {
+      stubDashboardApi([dashboardWith({})]);
+      renderApp('/dashboard', runner);
+
+      const unzoned = await findTile('Training focus');
+      expect(
+        await within(unzoned).findByText(/no zoned running in the last 28 days/i),
+      ).toBeInTheDocument();
+      expect(
+        within(unzoned).getByRole('link', { name: 'Import a run with heart rate or GPS' }),
+      ).toHaveAttribute('href', '/activities/import');
+      expect(
+        within(unzoned).getByRole('link', { name: 'Set your threshold heart rate or pace' }),
+      ).toHaveAttribute('href', '/settings');
+    });
+
+    it('says how much more zoned running a label needs', async () => {
+      stubDashboardApi([dashboardWith({})], undefined, undefined, [
+        loadFocusWith(focusWindow(0, 0, 0, null), focusWindow(40, 0, 5, null)),
+      ]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Training focus');
+      expect(
+        await within(tile).findByText(/45 min of the 1 h 00 min it needs/),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import more runs' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+    });
+
+    it("shows today's predicted 5K and Half Marathon", async () => {
+      stubDashboardApi([dashboardWith({})], undefined, undefined, undefined, undefined, [
+        PROGNOSIS_TODAY,
+      ]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Race Prognosis');
+      expect(await within(tile).findByText('20:15')).toBeInTheDocument();
+      expect(within(tile).getByText('1:35:02')).toBeInTheDocument();
+      expect(within(tile).getByText('5K')).toBeInTheDocument();
+      expect(within(tile).getByText('Half Marathon')).toBeInTheDocument();
+    });
+
+    it('says a prognosis needs runs with heart rate and heart rate settings, and links to both', async () => {
+      stubDashboardApi([dashboardWith({})]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Race Prognosis');
+      expect(
+        await within(tile).findByText(
+          /no prognosis yet: it needs steady runs with heart rate and your max and resting heart rate/i,
+        ),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import a run' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+      expect(within(tile).getByRole('link', { name: 'Set heart rates' })).toHaveAttribute(
+        'href',
+        '/settings',
+      );
+    });
+
+    it('says when the last prognosis was, after a break', async () => {
+      stubDashboardApi([dashboardWith({})], undefined, undefined, undefined, undefined, [
+        { current: null, days: PROGNOSIS_TODAY.days },
+      ]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Race Prognosis');
+      expect(
+        await within(tile).findByText('No recent qualifying run (last prognosis 20 Nov 2026).'),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import a recent run' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+    });
+
+    it("shows today's Critical Speed as a pace, with D′", async () => {
+      stubDashboardApi([dashboardWith({})], undefined, undefined, undefined, [
+        criticalSpeedWith({
+          ...NO_CRITICAL_SPEED.pace,
+          status: 'MODEL',
+          criticalValue: 4,
+          reserveCapacity: 240.4,
+        }),
+      ]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Critical Speed');
+      expect(await within(tile).findByText(/04:10 \/km/)).toBeInTheDocument();
+      expect(tile).toHaveTextContent('D′ (distance above Critical Speed) 240 m');
+      expect(within(tile).getByRole('button', { name: 'D′' })).toHaveAccessibleDescription(
+        /D′, D prime: The distance, in metres/,
+      );
+    });
+
+    it('says a Critical Speed model needs three hard efforts, and links to the fix', async () => {
+      stubDashboardApi([dashboardWith({})]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Critical Speed');
+      expect(
+        await within(tile).findByText(
+          /no model yet: it needs 3 hard efforts of 2–20 min in 90 days/i,
+        ),
+      ).toBeInTheDocument();
+      expect(within(tile).getByRole('link', { name: 'Import runs' })).toHaveAttribute(
+        'href',
+        '/activities/import',
+      );
+    });
+
+    it("says when recent efforts don't fit a model", async () => {
+      stubDashboardApi([dashboardWith({})], undefined, undefined, undefined, [
+        criticalSpeedWith({ ...NO_CRITICAL_SPEED.pace, status: 'POOR_FIT', pointCount: 4 }),
+      ]);
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Critical Speed');
+      expect(await within(tile).findByText(/don't fit one/)).toBeInTheDocument();
+      expect(
+        within(tile).getByRole('link', { name: 'Import an all-out 3–10 min effort' }),
+      ).toHaveAttribute('href', '/activities/import');
+    });
+
+    it('keeps a failure inside its own tile', async () => {
+      stubDashboardApi(
+        [dashboardWith({ FIVE_KILOMETERS: fiveKRecord })],
+        undefined,
+        undefined,
+        undefined,
+        [{ status: 500 }],
+      );
+      renderApp('/dashboard', runner);
+
+      const tile = await findTile('Critical Speed');
+      expect(await within(tile).findByText(/could not be loaded/i)).toBeInTheDocument();
+      expect(within(await findTile('Form today')).queryByText(/could not be loaded/i)).toBeNull();
+      expect(screen.getByRole('link', { name: 'Fast 5k Race' })).toBeVisible();
+    });
   });
 
   it('renders a partial set of personal records with formatted figures and an activity link', async () => {
@@ -342,16 +640,56 @@ describe('Dashboard', () => {
     await waitFor(() => expect(within(card).getByText(/no record yet/i)).toBeInTheDocument());
     expect(screen.queryByText('Fast 5k Race')).not.toBeInTheDocument();
     expect(callsTo(fetchMock, DASHBOARD_URL)).toBe(2);
-    expect(callsTo(fetchMock, PROGRESSION_URL)).toBe(2);
     expect(callsTo(fetchMock, PMC_URL)).toBe(2);
-    expect(callsTo(fetchMock, PEAK_EFFORTS_URL)).toBe(2);
+    expect(callsTo(fetchMock, LOAD_FOCUS_URL)).toBe(2);
     expect(callsTo(fetchMock, CRITICAL_SPEED_URL)).toBe(2);
+    expect(callsTo(fetchMock, RACE_PROGNOSIS_URL)).toBe(2);
+  });
+
+  it('loads only what its Personal Records and headline tiles need, once each', async () => {
+    const fetchMock = stubDashboardApi([dashboardWith({})]);
+    renderApp('/dashboard', runner);
+
+    await findTile('Critical Speed');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    for (const url of [
+      DASHBOARD_URL,
+      PMC_URL,
+      LOAD_FOCUS_URL,
+      CRITICAL_SPEED_URL,
+      RACE_PROGNOSIS_URL,
+    ]) {
+      expect(callsTo(fetchMock, url)).toBe(1);
+    }
+    // The progression and Peak Efforts belong to the Performance page alone.
+    expect(callsTo(fetchMock, PROGRESSION_URL)).toBe(0);
+    expect(callsTo(fetchMock, PEAK_EFFORTS_URL)).toBe(0);
+    expect(renderedPmcCharts.charts).toHaveLength(0);
+  });
+
+  it('shows an error message when the dashboard cannot be loaded', async () => {
+    stubDashboardApi([{ status: 500 }]);
+    renderApp('/dashboard', runner);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/server exploded/i);
+  });
+});
+
+describe('Analytics charts moved from the Dashboard', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    renderedPmcCharts.reset();
+    progressionCharts.reset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('draws the PMC from the PMC endpoint and changes its range without fetching again', async () => {
     const pmc = pmcSeries(400);
     const fetchMock = stubDashboardApi([dashboardWith({})], undefined, [pmc]);
-    renderApp('/dashboard', runner);
+    renderApp(TRAINING_LOAD, runner);
 
     await waitFor(() => expect(renderedPmcCharts.live()).toHaveLength(1));
     const chart = renderedPmcCharts.live()[0]!;
@@ -365,11 +703,9 @@ describe('Dashboard', () => {
     expect(chart.setRange.mock.calls).toEqual([['1y'], ['all'], ['90d']]);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(callsTo(fetchMock, PMC_URL)).toBe(1);
-    // Each Dashboard query once: the Dashboard, progression, PMC, Load Focus, peak efforts, Critical Speed and
-    // Race Prognosis.
-    expect(callsTo(fetchMock, RACE_PROGNOSIS_URL)).toBe(1);
+    // Only the Training Load page's own queries, once each: the PMC and the Load Focus.
     expect(callsTo(fetchMock, LOAD_FOCUS_URL)).toBe(1);
-    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(renderedPmcCharts.charts).toHaveLength(1);
     expect(chart.destroy).not.toHaveBeenCalled();
   });
@@ -381,7 +717,7 @@ describe('Dashboard', () => {
         focusWindow(110, 120, 20, 'THRESHOLD_HEAVY'),
       ),
     ]);
-    renderApp('/dashboard', runner);
+    renderApp(TRAINING_LOAD, runner);
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     const week = await within(panel).findByRole('article', { name: 'Last 7 days' });
@@ -404,7 +740,7 @@ describe('Dashboard', () => {
 
   it('explains how to get a Load Focus when no running is zoned', async () => {
     stubDashboardApi([dashboardWith({})]);
-    renderApp('/dashboard', runner);
+    renderApp(TRAINING_LOAD, runner);
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     expect(
@@ -424,7 +760,7 @@ describe('Dashboard', () => {
     stubDashboardApi([dashboardWith({})], undefined, undefined, [
       loadFocusWith(focusWindow(0, 0, 0, null), focusWindow(40, 0, 5, null)),
     ]);
-    renderApp('/dashboard', runner);
+    renderApp(TRAINING_LOAD, runner);
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     const week = await within(panel).findByRole('article', { name: 'Last 7 days' });
@@ -436,7 +772,7 @@ describe('Dashboard', () => {
   it('explains the Load Focus panel, with the explanation closed until asked for', async () => {
     const user = userEvent.setup();
     stubDashboardApi([dashboardWith({})]);
-    renderApp('/dashboard', runner);
+    renderApp('/analytics/training-load', runner);
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     expect(
@@ -462,44 +798,42 @@ describe('Dashboard', () => {
 
   it('keeps a Load Focus failure inside its panel', async () => {
     stubDashboardApi([dashboardWith({})], undefined, undefined, [{ status: 500 }]);
-    renderApp('/dashboard', runner);
+    renderApp(TRAINING_LOAD, runner);
 
     const panel = await screen.findByRole('region', { name: 'Polarized Load Focus' });
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
       'Your Load Focus could not be loaded.',
     );
-    expect(screen.getAllByRole('article')).toHaveLength(6);
+    expect(
+      screen.getByRole('region', { name: 'Performance Management Chart' }),
+    ).toBeInTheDocument();
   });
 
   it('shows the PMC empty state when the athlete has no Training Load', async () => {
     stubDashboardApi([dashboardWith({})]);
-    renderApp('/dashboard', runner);
+    renderApp(TRAINING_LOAD, runner);
 
     const panel = await screen.findByRole('region', { name: 'Performance Management Chart' });
     expect(within(panel).getByText('No Training Load yet')).toBeVisible();
     expect(renderedPmcCharts.charts).toHaveLength(0);
-    expect(screen.getAllByRole('article')).toHaveLength(6);
   });
 
-  it('shows an error message when the dashboard cannot be loaded', async () => {
-    stubDashboardApi([{ status: 500 }]);
-    renderApp('/dashboard', runner);
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/server exploded/i);
-  });
-
-  it('still shows the Personal Records when only the PMC cannot be loaded', async () => {
-    stubDashboardApi([dashboardWith({ FIVE_KILOMETERS: fiveKRecord })], undefined, [
-      { status: 500 },
-    ]);
-    renderApp('/dashboard', runner);
+  it('keeps a PMC failure inside its panel, never failing the page', async () => {
+    stubDashboardApi(
+      [dashboardWith({})],
+      undefined,
+      [{ status: 500 }],
+      [loadFocusWith(focusWindow(80, 4, 16, 'POLARIZED'), focusWindow(80, 4, 16, 'POLARIZED'))],
+    );
+    renderApp(TRAINING_LOAD, runner);
 
     const panel = await screen.findByRole('region', { name: 'Performance Management Chart' });
     await waitFor(() =>
       expect(within(panel).getByText('This chart could not be displayed.')).toBeVisible(),
     );
-    expect(screen.getAllByRole('article')).toHaveLength(6);
-    expect(screen.getByRole('link', { name: 'Fast 5k Race' })).toBeVisible();
+    const focus = screen.getByRole('region', { name: 'Polarized Load Focus' });
+    expect(await within(focus).findByRole('article', { name: 'Last 7 days' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Analytics', level: 1 })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -509,16 +843,12 @@ describe('Dashboard', () => {
 
     it('shows an empty state and no chart when no Benchmark Distance has a record', async () => {
       stubDashboardApi([dashboardWith({})], [progressionWith({})]);
-      renderApp('/dashboard', runner);
+      renderApp(PERFORMANCE, runner);
 
       const section = await progressionSection();
       expect(within(section).getByText('No records yet')).toBeInTheDocument();
       expect(within(section).queryByRole('combobox')).not.toBeInTheDocument();
       expect(progressionCharts.all).toHaveLength(0);
-      // It sits inside the Running Personal Records section.
-      expect(screen.getByRole('region', { name: 'Running Personal Records' })).toContainElement(
-        section,
-      );
     });
 
     it('opens on the longest distance with a record and steps down to today', async () => {
@@ -536,7 +866,7 @@ describe('Dashboard', () => {
         ],
       );
       const before = Date.now() / 1000;
-      renderApp('/dashboard', runner);
+      renderApp(PERFORMANCE, runner);
 
       const section = await progressionSection();
       expect(within(section).getByRole('combobox', { name: 'Benchmark Distance' })).toHaveValue(
@@ -574,7 +904,7 @@ describe('Dashboard', () => {
           }),
         ],
       );
-      renderApp('/dashboard', runner);
+      renderApp(PERFORMANCE, runner);
       const section = await progressionSection();
       await waitFor(() => expect(progressionCharts.live()).toHaveLength(1));
 
@@ -596,7 +926,7 @@ describe('Dashboard', () => {
         [dashboardWith({})],
         [progressionWith({ FIVE_KILOMETERS: [step(1, '2026-01-01T08:00:00Z', 1600)] })],
       );
-      renderApp('/dashboard', runner);
+      renderApp(PERFORMANCE, runner);
 
       await waitFor(() => expect(progressionCharts.live()).toHaveLength(1));
       expect(progressionCharts.live()[0]!.options.theme).toBe('dark');
@@ -604,14 +934,13 @@ describe('Dashboard', () => {
 
     it('shows an error in its own card, and keeps the Personal Records, when the progression cannot be loaded', async () => {
       stubDashboardApi([dashboardWith({})], [{ status: 500 }]);
-      renderApp('/dashboard', runner);
+      renderApp(PERFORMANCE, runner);
 
       const section = await progressionSection();
       const alert = await within(section).findByRole('alert');
       expect(alert).toHaveTextContent(/progression could not be loaded/i);
       expect(alert).toHaveTextContent(/server exploded/i);
-      expect(await findCard('5k')).toBeInTheDocument();
-      expect(screen.queryByText(/your dashboard could not be loaded/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/your performance could not be loaded/i)).not.toBeInTheDocument();
       expect(progressionCharts.all).toHaveLength(0);
     });
   });

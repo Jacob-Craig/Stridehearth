@@ -44,7 +44,7 @@ export function LoadFocusPanel({ loadFocus }: LoadFocusPanelProps) {
       aria-labelledby={HEADING_ID}
       className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"
     >
-      <ChartExplainer explainer={loadFocusExplainer} headingId={HEADING_ID} />
+      <ChartExplainer explainer={loadFocusExplainer} headingId={HEADING_ID} guideLink />
       {loadFocus.status === 'pending' ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
       ) : loadFocus.status === 'error' ? (
