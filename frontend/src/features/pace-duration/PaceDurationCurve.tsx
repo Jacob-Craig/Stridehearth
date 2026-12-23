@@ -33,9 +33,7 @@ const HEADING_ID = 'pdc-heading';
 
 /** A query as the card sees it: each loads and fails on its own, apart from the Dashboard. */
 export type QueryState<T> =
-  | { status: 'pending' }
-  | { status: 'error'; error: unknown }
-  | { status: 'success'; data: T };
+  { status: 'pending' } | { status: 'error'; error: unknown } | { status: 'success'; data: T };
 
 interface PaceDurationCurveProps {
   readonly peakEfforts: QueryState<PeakEffortsResponseDto>;
