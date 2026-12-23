@@ -111,15 +111,28 @@ class PreMigrationBackup(
 class PgDumpDumper(
     private val command: String,
     private val timeout: java.time.Duration = java.time.Duration.ofMinutes(60),
+    /** Writes the PEM copy of a DER key; tests replace it to fail part-way, as a full disk can. */
+    private val writePem: (Path, String) -> Unit = { file, pem -> Files.writeString(file, pem) },
 ) : DatabaseDumper {
     override fun dump(
         connection: DatabaseConnection,
         target: Path,
     ) {
-        val pemKey = libpqEnvironment(connection)["PGSSLKEY"]?.let { pemCopyOfDerKey(Path.of(it)) }
-        val env = libpqEnvironment(connection).let { if (pemKey == null) it else it + ("PGSSLKEY" to pemKey.toString()) }
+        val env = libpqEnvironment(connection).toMutableMap()
         val log = Files.createTempFile("pg_dump-", ".log")
+        var pemKey: Path? = null
         try {
+            env["PGSSLKEY"]?.let { sslKey ->
+                val pem = pemOfDerKey(Path.of(sslKey)) ?: return@let
+                try {
+                    // Recorded before it is written, so a copy that fails part-way is deleted too.
+                    val copy = Files.createTempFile("pg_dump-key-", ".pem", OWNER_ONLY).also { pemKey = it }
+                    writePem(copy, pem)
+                    env["PGSSLKEY"] = copy.toString()
+                } catch (e: IOException) {
+                    throw BackupFailedException("could not write a PEM copy of the sslkey $sslKey (${e.message}).", e)
+                }
+            }
             val process =
                 try {
                     ProcessBuilder(command, "--format=custom", "--file=$target")
@@ -145,17 +158,17 @@ class PgDumpDumper(
     }
 
     internal companion object {
-        private val KEY_ALGORITHMS = listOf("RSA", "EC", "Ed25519", "Ed448", "DSA", "X25519", "X448")
+        private val KEY_ALGORITHMS = listOf("RSA", "EC", "Ed25519", "Ed448", "DSA", "X25519", "X448", "RSASSA-PSS")
 
         private val OWNER_ONLY = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
 
         /**
-         * pgjdbc's `sslkey` is a PKCS#8 DER file, while libpq reads only PEM. A DER key is copied, as PEM, to a temp
-         * file only its owner can read (libpq refuses a key others can read), which [dump] deletes afterwards. Returns
-         * null when the key is already PEM, or unreadable (pg_dump then reports it). An encrypted DER key is refused:
+         * pgjdbc's `sslkey` is a PKCS#8 DER file, while libpq reads only PEM. Returns a DER key's PEM form, which [dump]
+         * writes to a temp file only its owner can read (libpq refuses a key others can read) and deletes afterwards.
+         * Null when the key is already PEM, or unreadable (pg_dump then reports it). An encrypted DER key is refused:
          * pg_dump has no way to be given its password.
          */
-        private fun pemCopyOfDerKey(key: Path): Path? {
+        private fun pemOfDerKey(key: Path): String? {
             val bytes =
                 try {
                     Files.readAllBytes(key)
@@ -175,14 +188,8 @@ class PgDumpDumper(
                     runCatching { KeyFactory.getInstance(algorithm).generatePrivate(PKCS8EncodedKeySpec(bytes)) }.isSuccess
                 }
             if (!isKey) throw BackupFailedException("the sslkey $key is not a PEM or PKCS#8 DER private key.")
-            val pem =
-                "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(bytes) +
-                    "\n-----END PRIVATE KEY-----\n"
-            return try {
-                Files.createTempFile("pg_dump-key-", ".pem", OWNER_ONLY).also { Files.writeString(it, pem) }
-            } catch (e: IOException) {
-                throw BackupFailedException("could not write a PEM copy of the sslkey $key (${e.message}).", e)
-            }
+            return "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(bytes) +
+                "\n-----END PRIVATE KEY-----\n"
         }
 
         /** Drops every ambient `PG*` variable from [environment] (a service file, options, a password file...) and sets [env]. */
@@ -228,13 +235,13 @@ class PgDumpDumper(
         private val REPLICA_FIRST = listOf("secondary", "preferSecondary", "slave", "preferSlave")
 
         /**
-         * The `PG*` variables for [connection]. Understood from the JDBC URL: hosts and ports, database, `user` and
-         * `password` (as query parameters, or as `user:password@` before the hosts), `ssl=true` and `sslmode` (to
-         * PGSSLMODE), and `sslrootcert`, `sslcert` and `sslkey` ([dump] turns a DER `sslkey` into PEM). Everything else
-         * (`currentSchema`, `ApplicationName`, `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The connection's
-         * own username and password win over the query's, which win over the authority's. Several hosts are all handed
-         * to libpq with PGTARGETSESSIONATTRS=primary, so the primary is dumped whichever is listed first; a
-         * replica-first `targetServerType` with several hosts is refused.
+         * The `PG*` variables for [connection]. Understood from the JDBC URL: hosts and ports, database, the `user` and
+         * `password` query parameters, `ssl=true` and `sslmode` (to PGSSLMODE), and `sslrootcert`, `sslcert` and
+         * `sslkey` ([dump] turns a DER `sslkey` into PEM). Everything else (`currentSchema`, `ApplicationName`,
+         * `reWriteBatchedInserts`, ...) is JDBC-only and dropped. The connection's own username and password win over
+         * the query's. `user:password@` before the hosts is refused, as pgjdbc reads it as part of the host name.
+         * Several hosts are all handed to libpq with PGTARGETSESSIONATTRS=primary, so the primary is dumped whichever
+         * is listed first; a replica-first `targetServerType` with several hosts is refused.
          */
         fun libpqEnvironment(connection: DatabaseConnection): Map<String, String> {
             val url = connection.jdbcUrl
@@ -247,14 +254,17 @@ class PgDumpDumper(
             val authority =
                 Regex("^(?:jdbc:)?postgres(?:ql)?://([^/?]*)").find(url)?.groupValues?.get(1)
                     ?: throw BackupFailedException("the JDBC URL is not a jdbc:postgresql:// URL.")
-            // `user:password@` (percent-encoded) may precede the hosts; a password may itself hold an unencoded `@`.
-            val userInfo = authority.substringBeforeLast('@', "")
-            val authorityUser = userInfo.substringBefore(':').takeIf { it.isNotEmpty() }?.let(::decode)
-            val authorityPassword = if (':' in userInfo) decode(userInfo.substringAfter(':')) else null
+            // The message must not repeat the authority: it may hold a password.
+            if ('@' in authority) {
+                throw BackupFailedException(
+                    "the JDBC URL has credentials before the host, which the JDBC driver does not support. " +
+                        "Use SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD.",
+                )
+            }
             // Several hosts may be listed (failover). libpq takes them as comma-separated lists, an empty port being
             // the default one.
             val hostPorts =
-                authority.substringAfterLast('@').split(',').map { entry ->
+                authority.split(',').map { entry ->
                     if (entry.startsWith("[")) {
                         entry.substringAfter('[').substringBefore(']') to entry.substringAfter(']', "").removePrefix(":")
                     } else {
@@ -276,8 +286,8 @@ class PgDumpDumper(
                 if (host.isNotEmpty()) put("PGHOST", host)
                 if (port.isNotEmpty()) put("PGPORT", port)
                 if (database.isNotEmpty()) put("PGDATABASE", database)
-                (connection.username ?: params["user"] ?: authorityUser)?.let { put("PGUSER", it) }
-                (connection.password ?: params["password"] ?: authorityPassword)?.let { put("PGPASSWORD", it) }
+                (connection.username ?: params["user"])?.let { put("PGUSER", it) }
+                (connection.password ?: params["password"])?.let { put("PGPASSWORD", it) }
                 sslMode?.let { put("PGSSLMODE", it) }
                 params["sslrootcert"]?.let { put("PGSSLROOTCERT", it) }
                 params["sslcert"]?.let { put("PGSSLCERT", it) }

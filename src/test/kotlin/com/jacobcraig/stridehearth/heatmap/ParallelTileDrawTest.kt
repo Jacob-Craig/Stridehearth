@@ -7,6 +7,7 @@ import java.awt.Rectangle
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -147,6 +148,39 @@ class ParallelTileDrawTest {
         }
     }
 
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    fun `a pool thread that dies is replaced and forgotten`() {
+        val case = Case(zoom = 13, activities = 200)
+        val routes = case.routes()
+        val expected = DensityRaster.render(routes, case.zoom, 50.0, RasterSettings.SHIPPED, serial)
+        var attempted = CountDownLatch(1)
+        val died = LinkedBlockingQueue<Thread>()
+
+        // Only running out of memory is caught when a buffer is made; anything else kills the pool thread.
+        val pool =
+            TileDrawPool(threads = 2, activitiesPerWorker = 1) {
+                Thread.currentThread().setUncaughtExceptionHandler { _, _ -> }
+                died += Thread.currentThread()
+                attempted.countDown()
+                error("test: this pool thread dies")
+            }
+        pool.use {
+            val dead =
+                List(2) { i ->
+                    attempted = CountDownLatch(1)
+                    val tile = DensityRaster.render(routes, case.zoom, 50.0, AwaitSignal(attempted), pool)
+                    assertContentEquals(expected, tile, "tile $i, drawn while its helper's thread died")
+                    // Dead before the next one dies, so making the next one's replacement can forget it.
+                    died.take().also { it.join() }
+                }
+
+            assertEquals(2, dead.toSet().size, "each tile killed a thread of its own")
+            // The second to die, still alive while it made its own replacement, and that replacement; not the first.
+            assertEquals(2, pool.trackedPoolThreads())
+        }
+    }
+
     /**
      * The shipped settings, except that the request's thread waits, before adding up its first Activity, until a
      * helper has drawn one, so a helper always draws part of the tile. With [helperThrows], each helper fails there.
@@ -187,14 +221,14 @@ class ParallelTileDrawTest {
         }
     }
 
-    /**
-     * [activities] synthetic Activities in one tile, most of them along the same few streets with a little GPS drift,
-     * as around an athlete's home, and the rest wandering across it.
-     */
     private companion object {
         const val HELPER_FAILED = "test: a helper failed"
     }
 
+    /**
+     * [activities] synthetic Activities in one tile, most of them along the same few streets with a little GPS drift,
+     * as around an athlete's home, and the rest wandering across it.
+     */
     private data class Case(
         val zoom: Int,
         val activities: Int,
