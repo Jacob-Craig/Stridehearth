@@ -1,0 +1,25 @@
+# The CI secret scan (ADR-0012) uses gitleaks' default rules. Only reviewed false positives are allowed below, each tied to
+# one rule, one file and the exact text of the finding, so a real key in the same file still fails the scan.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "private-key"
+
+# #103: the PEM armour PgDumpDumper puts around a DER sslkey the Operator supplies at runtime. No key is in the source.
+[[rules.allowlists]]
+condition = "AND"
+regexTarget = "match"
+paths = ['''(^|/)src/main/kotlin/com/jacobcraig/stridehearth/schema/PreMigrationBackup\.kt$''']
+regexes = [
+  '''^-----BEGIN PRIVATE KEY-----\\n" \+ Base64\.getMimeEncoder\(64, "\\n"\.toByteArray\(\)\)\.encodeToString\(bytes\) \+\s+"\\n-----END PRIVATE KEY-----$''',
+]
+
+# #103: the test's assertion on that armour, around a key the test generates.
+[[rules.allowlists]]
+condition = "AND"
+regexTarget = "match"
+paths = ['''(^|/)src/test/kotlin/com/jacobcraig/stridehearth/schema/PreMigrationBackupTest\.kt$''']
+regexes = [
+  '''^-----BEGIN PRIVATE KEY-----\\n"\), pem\)\s+val body = pem\.substringAfter\("-----\\n"\)\.substringBefore\("-----END PRIVATE KEY-----$''',
+]

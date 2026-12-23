@@ -129,7 +129,8 @@ servers. A host directory mounted at `/app/backups` must be writable by uid 1000
 needs nothing more. For other URLs:
 
 - **Credentials.** `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` win over `user=` and `password=` in
-  the URL, which win over `user:password@` before the host. Percent-encode any `@`, `:`, `/` or `%` in them.
+  the URL. Percent-encode any `&`, `+`, `%` or `#` in those. Don't put `user:password@` before the host: the JDBC
+  driver does not support it, so the Server cannot connect.
 - **TLS.** `sslmode=` is passed on as it is. `ssl=true` alone means `verify-full`, while `ssl=true` with
   `sslfactory=org.postgresql.ssl.NonValidatingFactory` means `require`. `sslrootcert`, `sslcert` and `sslkey` are
   passed on. A PKCS#8 DER `sslkey` (the form the JDBC driver reads) is turned into the PEM form `pg_dump` needs for

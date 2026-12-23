@@ -279,6 +279,20 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 
+      # The pushed image has no tag yet, so if its pg_dump cannot back up the compose file's PostgreSQL (ADR-0010)
+      # this job fails and publish-image never tags it. The SPA is not needed, so its build is skipped.
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Back up a database with the image's pg_dump
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: ./gradlew imageTest -x frontendBuild "-Pimage=$IMAGE_REPOSITORY@$DIGEST"
+
       - name: Record the digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
