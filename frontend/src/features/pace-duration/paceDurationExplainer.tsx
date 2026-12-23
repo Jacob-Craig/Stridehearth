@@ -48,7 +48,7 @@ const pace: Explainer = {
       <li>Higher is faster. The curve falls because nobody holds a sprint for an hour.</li>
       <li>Grey above blue is speed you’ve had before but not recently.</li>
       <li>Critical Speed is the fastest pace you can hold without steadily tiring.</li>
-      <li>D′ is how far you can run faster than CS before slowing: a few hundred metres.</li>
+      <li>D′ is how far you can outrun CS before slowing: a few hundred metres.</li>
     </ul>
   ),
   whatToDo: (
