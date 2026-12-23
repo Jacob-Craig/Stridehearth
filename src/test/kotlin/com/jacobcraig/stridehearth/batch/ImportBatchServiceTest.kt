@@ -68,6 +68,8 @@ class ImportBatchServiceTest {
                 streamDispatcher = streamDispatcher,
                 transactionTemplate = transactionTemplate,
                 properties = properties,
+                storageQuota = mock(),
+                uploadQuota = mock(),
                 storageProperties = storageProperties,
                 diskSpaceChecker = diskSpaceChecker,
             )

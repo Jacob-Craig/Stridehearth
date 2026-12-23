@@ -3,6 +3,7 @@ package com.jacobcraig.stridehearth.activities
 import com.jacobcraig.stridehearth.api.ApiErrorResponse
 import com.jacobcraig.stridehearth.api.ApiErrorResponseDoc
 import com.jacobcraig.stridehearth.api.RequestValidationException
+import com.jacobcraig.stridehearth.quota.STORAGE_QUOTA_EXCEEDED_DESCRIPTION
 import com.jacobcraig.stridehearth.users.AppUserDetails
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
@@ -34,6 +35,11 @@ class ActivityBatchApiController(
         ApiResponse(
             responseCode = "400",
             description = "No Activities selected, or neither a title nor a sport given",
+            content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = STORAGE_QUOTA_EXCEEDED_DESCRIPTION,
             content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
         ),
         ApiResponse(

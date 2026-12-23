@@ -24,6 +24,9 @@ services:
       SPRING_DATA_REDIS_HOST: 'redis'
       # Optional: `closed` (the default) lets only the first account register itself; `open` lets anyone (ADR-0011).
       STRIDEHEARTH_REGISTRATION_MODE: '${STRIDEHEARTH_REGISTRATION_MODE:-closed}'
+      # Optional limits per athlete. Empty means 10GB and 2000 files on an open Server, and none on a closed one.
+      STRIDEHEARTH_QUOTA_STORAGE_PER_ATHLETE: '${STRIDEHEARTH_QUOTA_STORAGE_PER_ATHLETE:-}'
+      STRIDEHEARTH_QUOTA_UPLOADS_PER_DAY: '${STRIDEHEARTH_QUOTA_UPLOADS_PER_DAY:-}'
       # Optional: `none` (the default) makes no outbound call; `open-meteo` looks up weather (docs/self-hosting.md).
       STRIDEHEARTH_WEATHER_PROVIDER: '${STRIDEHEARTH_WEATHER_PROVIDER:-none}'
       # Behind a reverse proxy, uncomment so sign-in limits count each client's address rather than the proxy's.

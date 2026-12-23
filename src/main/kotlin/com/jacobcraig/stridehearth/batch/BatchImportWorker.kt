@@ -2,6 +2,7 @@ package com.jacobcraig.stridehearth.batch
 
 import com.jacobcraig.stridehearth.activities.ActivityImportService
 import com.jacobcraig.stridehearth.activities.ActivitySource
+import com.jacobcraig.stridehearth.quota.StorageQuotaExceededException
 import com.jacobcraig.stridehearth.system.InvalidActivityFileException
 import org.slf4j.LoggerFactory
 import org.springframework.core.io.FileSystemResource
@@ -147,6 +148,9 @@ class BatchImportWorker(
             }
         } catch (e: ItemNoLongerRecordable) {
             logger.info("Not recording item {}; its Activities were rolled back: {}", itemId, e.message)
+        } catch (e: StorageQuotaExceededException) {
+            logger.info("Item {} was not imported: its athlete has reached their Storage Quota", itemId)
+            lifecycle.fail(itemId, e.message)
         } catch (e: InvalidActivityFileException) {
             logger.warn("FIT file decoding failed for item {}: {}", itemId, e.message)
             lifecycle.fail(itemId, e.message)

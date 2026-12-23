@@ -60,8 +60,8 @@ class SignUpAdmission internal constructor(
 )
 
 /**
- * The one check that accepts or rejects a sign-up, and the only reader of the Server's Registration Mode
- * (ADR-0011), so open and closed Servers otherwise run identical code.
+ * The one check that accepts or rejects a sign-up. Apart from the default quotas chosen at startup (ADR-0019), it is
+ * the only reader of the Server's Registration Mode (ADR-0011), so open and closed Servers otherwise run identical code.
  *
  * An open Server accepts every sign-up. A closed Server accepts one only while it has no accounts at all, so its
  * very first account can register itself, or when a pending Invite vouches for it.
@@ -77,10 +77,8 @@ class RegistrationGate(
     init {
         when (registrationMode) {
             RegistrationMode.OPEN ->
-                log.warn(
+                log.info(
                     "Registration Mode is open: anyone who can reach this Server can create an account. " +
-                        "Open mode is not yet hardened for the public internet (there are no per-athlete storage " +
-                        "or upload quotas), so do not expose an open Server to strangers. " +
                         "Set {}=closed to allow only the first account.",
                     REGISTRATION_MODE_ENV_VAR,
                 )

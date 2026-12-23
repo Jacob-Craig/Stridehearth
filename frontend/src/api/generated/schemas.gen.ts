@@ -28,6 +28,8 @@ export const ApiErrorResponseSchema = {
                 'UNAUTHORIZED',
                 'REGISTRATION_CLOSED',
                 'TOO_MANY_ATTEMPTS',
+                'STORAGE_QUOTA_EXCEEDED',
+                'UPLOAD_QUOTA_EXCEEDED',
                 'INVITE_UNUSABLE',
                 'ADMINISTRATOR_ONLY',
                 'CONCURRENT_CHANGE',
@@ -1145,12 +1147,12 @@ export const LapsUpgradeDTOSchema = {
         }
     ],
     properties: {
-        kind: {
-            type: 'string'
-        },
         count: {
             type: 'integer',
             format: 'int32'
+        },
+        kind: {
+            type: 'string'
         }
     },
     required: [

@@ -2,6 +2,10 @@ package com.jacobcraig.stridehearth.upload
 
 import com.jacobcraig.stridehearth.activities.ActivityImportService
 import com.jacobcraig.stridehearth.api.ApiErrorResponse
+import com.jacobcraig.stridehearth.quota.STORAGE_QUOTA_EXCEEDED_DESCRIPTION
+import com.jacobcraig.stridehearth.quota.StorageQuota
+import com.jacobcraig.stridehearth.quota.UPLOAD_QUOTA_EXCEEDED_DESCRIPTION
+import com.jacobcraig.stridehearth.quota.UploadQuota
 import com.jacobcraig.stridehearth.users.AppUserDetails
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
@@ -23,6 +27,8 @@ import org.springframework.web.multipart.MultipartFile
 @RequestMapping("/api/activities")
 class SingleFileUploadApiController(
     private val activityImportService: ActivityImportService,
+    private val storageQuota: StorageQuota,
+    private val uploadQuota: UploadQuota,
 ) {
     @PostMapping("/upload", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     @ApiResponses(
@@ -41,9 +47,24 @@ class SingleFileUploadApiController(
             description = "Unauthenticated",
             content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
         ),
+        ApiResponse(
+            responseCode = "403",
+            description = STORAGE_QUOTA_EXCEEDED_DESCRIPTION,
+            content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "429",
+            description = UPLOAD_QUOTA_EXCEEDED_DESCRIPTION,
+            content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
+        ),
     )
     fun uploadActivityFile(
         @RequestPart("file") file: MultipartFile,
         @AuthenticationPrincipal currentUser: AppUserDetails,
-    ): SingleFileUploadResponseDTO = activityImportService.import(file, currentUser.id).toSingleFileUploadResponse()
+    ): SingleFileUploadResponseDTO {
+        // Checked first, so an athlete with no room does not also use up their Upload Quota.
+        storageQuota.requireRoom(currentUser.id)
+        uploadQuota.take(currentUser.id, files = 1)
+        return activityImportService.import(file, currentUser.id).toSingleFileUploadResponse()
+    }
 }

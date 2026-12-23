@@ -10,7 +10,7 @@ export type AthleteTimeZoneRequestDto = {
 };
 
 export type ApiErrorResponse = {
-    kind: 'VALIDATION_FAILED' | 'DUPLICATE_RESOURCE' | 'INVALID_ACTIVITY_FILE' | 'RESOURCE_NOT_FOUND' | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'REGISTRATION_CLOSED' | 'TOO_MANY_ATTEMPTS' | 'INVITE_UNUSABLE' | 'ADMINISTRATOR_ONLY' | 'CONCURRENT_CHANGE' | 'FORBIDDEN' | 'METHOD_NOT_ALLOWED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'INTERNAL_ERROR';
+    kind: 'VALIDATION_FAILED' | 'DUPLICATE_RESOURCE' | 'INVALID_ACTIVITY_FILE' | 'RESOURCE_NOT_FOUND' | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'REGISTRATION_CLOSED' | 'TOO_MANY_ATTEMPTS' | 'STORAGE_QUOTA_EXCEEDED' | 'UPLOAD_QUOTA_EXCEEDED' | 'INVITE_UNUSABLE' | 'ADMINISTRATOR_ONLY' | 'CONCURRENT_CHANGE' | 'FORBIDDEN' | 'METHOD_NOT_ALLOWED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'INTERNAL_ERROR';
     message: string;
     fieldErrors?: {
         [key: string]: string;
@@ -261,8 +261,8 @@ export type ImportBatchSummaryDto = {
 };
 
 export type LapsUpgradeDto = (BackfilledLapsDto | ReplacedLapsDto) & {
-    kind: string;
     count: number;
+    kind: string;
 };
 
 export type LegacyChangeDto = {
@@ -1732,6 +1732,10 @@ export type CreateActivityErrors = {
      * Unauthenticated
      */
     401: ApiErrorResponse;
+    /**
+     * The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)
+     */
+    403: ApiErrorResponse;
 };
 
 export type CreateActivityError = CreateActivityErrors[keyof CreateActivityErrors];
@@ -1763,6 +1767,14 @@ export type UploadActivityFileErrors = {
      * Unauthenticated
      */
     401: ApiErrorResponse;
+    /**
+     * The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)
+     */
+    403: ApiErrorResponse;
+    /**
+     * Over the athlete's Upload Quota (kind UPLOAD_QUOTA_EXCEEDED); Retry-After is set when waiting helps
+     */
+    429: ApiErrorResponse;
 };
 
 export type UploadActivityFileError = UploadActivityFileErrors[keyof UploadActivityFileErrors];
@@ -1794,6 +1806,14 @@ export type SubmitImportBatchErrors = {
      * Unauthenticated
      */
     401: ApiErrorResponse;
+    /**
+     * The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)
+     */
+    403: ApiErrorResponse;
+    /**
+     * Over the athlete's Upload Quota (kind UPLOAD_QUOTA_EXCEEDED); Retry-After is set when waiting helps
+     */
+    429: ApiErrorResponse;
 };
 
 export type SubmitImportBatchError = SubmitImportBatchErrors[keyof SubmitImportBatchErrors];
@@ -1912,6 +1932,10 @@ export type BatchUpdateErrors = {
      * Unauthenticated
      */
     401: ApiErrorResponse;
+    /**
+     * The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)
+     */
+    403: ApiErrorResponse;
     /**
      * A selected Activity is missing or belongs to another athlete; nothing was changed
      */

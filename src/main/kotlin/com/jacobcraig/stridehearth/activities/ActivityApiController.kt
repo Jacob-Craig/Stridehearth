@@ -4,6 +4,7 @@ import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.api.ApiErrorResponse
 import com.jacobcraig.stridehearth.api.PagedResponseDTO
 import com.jacobcraig.stridehearth.api.toPagedResponse
+import com.jacobcraig.stridehearth.quota.STORAGE_QUOTA_EXCEEDED_DESCRIPTION
 import com.jacobcraig.stridehearth.system.ActivitySport
 import com.jacobcraig.stridehearth.users.AppUserDetails
 import io.swagger.v3.oas.annotations.Parameter
@@ -95,6 +96,11 @@ class ActivityApiController(
         ApiResponse(
             responseCode = "400",
             description = "Validation failed",
+            content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = STORAGE_QUOTA_EXCEEDED_DESCRIPTION,
             content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
         ),
     )

@@ -1,6 +1,7 @@
 package com.jacobcraig.stridehearth.users
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -49,13 +50,14 @@ class RegistrationModeStartupTest {
     }
 
     @Test
-    fun `an open Server warns in its startup log that open mode is not hardened for the public internet`(output: CapturedOutput) {
+    fun `an open Server says in its startup log who can sign up, without a warning about open mode`(output: CapturedOutput) {
         startServer("stridehearth.registration-mode=open").use { context ->
             assertTrue(context.getBean(RegistrationGate::class.java).acceptsSignUps())
         }
 
-        assertTrue(output.contains("WARN"), output.toString())
-        assertTrue(output.contains("Open mode is not yet hardened for the public internet"), output.toString())
+        assertTrue(output.contains("Registration Mode is open: anyone who can reach this Server can create an account."), output.toString())
+        assertFalse(output.contains("WARN"), output.toString())
+        assertFalse(output.contains("hardened"), output.toString())
     }
 
     @Test

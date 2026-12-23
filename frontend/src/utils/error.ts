@@ -41,6 +41,14 @@ export function parseApiError(err: unknown): {
         generalError: e.message || 'Too many attempts. Please try again later.',
         fieldErrors: {},
       }))
+      .with({ kind: 'STORAGE_QUOTA_EXCEEDED' }, (e) => ({
+        generalError: e.message || 'You have reached the storage limit on this Server.',
+        fieldErrors: {},
+      }))
+      .with({ kind: 'UPLOAD_QUOTA_EXCEEDED' }, (e) => ({
+        generalError: e.message || 'You have reached the daily upload limit on this Server.',
+        fieldErrors: {},
+      }))
       .with({ kind: 'INVITE_UNUSABLE' }, (e) => ({
         generalError: e.message || 'This invite link cannot be used.',
         fieldErrors: {},

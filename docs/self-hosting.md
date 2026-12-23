@@ -32,8 +32,8 @@ A Server's Registration Mode decides who can create an account (ADR-0011). It is
 
 - **`closed`** (default). Only the first account on an empty Server can register itself. Everyone else needs an
   Invite. The sign-in screen says the Server is closed.
-- **`open`**. Anyone who can reach the Server can create an account. It is not yet hardened for the public internet,
-  so use it only on a network you trust.
+- **`open`**. Anyone who can reach the Server can create an account. Each account gets a storage and an upload quota:
+  see [Quotas](#quotas), which also says what they do not cover.
 
 The first account ever registered becomes the **Administrator**. Register it yourself straight after the first start,
 before anyone else can reach the Server: until it exists, anyone who reaches the sign-up page can claim it. A Server
@@ -46,6 +46,41 @@ the same way on an open Server.
 
 Changing the mode means editing `.env` and running `docker compose up -d`, which recreates the Stridehearth
 container. Existing accounts are unaffected. Any value other than `closed` or `open` stops the Server from starting.
+
+## Quotas
+
+Two limits stop one account filling the Server (ADR-0019). Both are per athlete, and the Administrator has them too.
+
+| Variable | Open Server | Closed Server | Accepts |
+| --- | --- | --- | --- |
+| `STRIDEHEARTH_QUOTA_STORAGE_PER_ATHLETE` | `10GB` | no limit | A whole number and a unit, `KB`, `MB`, `GB` or `TB` (1 GB is 1024 MB), or `none` |
+| `STRIDEHEARTH_QUOTA_UPLOADS_PER_DAY` | `2000` | no limit | A whole number of files, at least 1, or `none` |
+
+A value you set applies whatever the Registration Mode; the defaults in the table apply when it is unset. Any other
+value stops the Server from starting. The startup log states the limits in force, and warns when an open Server has
+one set to `none`.
+
+- **Storage** counts an athlete's Activities and everything kept with them. An hour's run with full sensor data takes
+  about 0.2 MB, so 10 GB is roughly 50,000 hours. Indexes and PostgreSQL's own overhead come on top, so allow more disk
+  than the sum of the quotas in use. An Import Batch is also refused if its unpacked files, with those still waiting to
+  be imported, are larger than the room left.
+- **Uploads** counts files, not requests: a `.zip` of 300 `.fit` files counts as 300, and files that cannot be read or
+  were imported before count too. The day is the 24 hours from the athlete's first upload. An import that would go over
+  is refused whole, and the message says how many files still fit. The default lets an athlete bring over two full
+  archives (1,000 files each) a day. Counts are kept in Redis, so while Redis is unreachable single uploads are not
+  counted, and Import Batches cannot run.
+
+An athlete at their storage limit can still read, edit one at a time and delete everything they have. They cannot
+upload, add an Activity by hand or edit in bulk until they delete some or you raise the limit. Lowering a limit never
+deletes anything.
+
+**Before opening a Server to the public internet**, know what this does not cover:
+
+- The quotas limit each account, not the Server. The number of accounts is limited only by the sign-up limit (10
+  attempts an hour from one address), so watch the disk, and lower the storage quota if it is small.
+- Email addresses are not verified, so an account can be registered with an address its owner does not control.
+- Put it behind TLS and set `SERVER_FORWARD_HEADERS_STRATEGY` as in [Exposing the Server](#exposing-the-server).
+  Without it, sign-in and sign-up limits are shared by everyone behind the proxy.
 
 ## Image tags
 
@@ -232,7 +267,9 @@ The app refuses to start without these.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `STRIDEHEARTH_REGISTRATION_MODE` | `closed` | `closed` lets only the first account register itself, and `open` lets anyone sign up (ADR-0011). Any other value stops the Server from starting. Open mode is not yet hardened for the public internet. |
+| `STRIDEHEARTH_REGISTRATION_MODE` | `closed` | `closed` lets only the first account register itself, and `open` lets anyone sign up (ADR-0011). Any other value stops the Server from starting. |
+| `STRIDEHEARTH_QUOTA_STORAGE_PER_ATHLETE` | `10GB` if open, `none` if closed | The most one athlete may store. See [Quotas](#quotas). |
+| `STRIDEHEARTH_QUOTA_UPLOADS_PER_DAY` | `2000` if open, `none` if closed | The most files one athlete may upload a day. See [Quotas](#quotas). |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | unset | Set it to `native` behind a reverse proxy. See below. |
 | `SPRING_DATA_REDIS_PORT` | `6379` | |
 | `SERVER_PORT` | `8080` | The image's healthcheck follows it. If you change it, change the container side of the compose `ports` mapping to match (for example `127.0.0.1:8080:9090`). |

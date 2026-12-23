@@ -17,6 +17,8 @@ export const zApiErrorResponse = z.object({
         'UNAUTHORIZED',
         'REGISTRATION_CLOSED',
         'TOO_MANY_ATTEMPTS',
+        'STORAGE_QUOTA_EXCEEDED',
+        'UPLOAD_QUOTA_EXCEEDED',
         'INVITE_UNUSABLE',
         'ADMINISTRATOR_ONLY',
         'CONCURRENT_CHANGE',
@@ -283,8 +285,8 @@ export const zLapsUpgradeDto = z.intersection(z.union([
     zBackfilledLapsDto,
     zReplacedLapsDto
 ]), z.object({
-    kind: z.string(),
-    count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+    count: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    kind: z.string()
 }));
 
 export const zSportChangeDto = z.object({

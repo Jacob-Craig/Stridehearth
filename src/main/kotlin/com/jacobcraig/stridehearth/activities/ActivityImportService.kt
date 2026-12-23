@@ -2,6 +2,9 @@ package com.jacobcraig.stridehearth.activities
 
 import com.jacobcraig.stridehearth.activities.history.ActivityChange
 import com.jacobcraig.stridehearth.activities.history.ActivityHistory
+import com.jacobcraig.stridehearth.athlete.AthleteRollups
+import com.jacobcraig.stridehearth.quota.StorageQuota
+import com.jacobcraig.stridehearth.quota.StorageQuotaExceededException
 import com.jacobcraig.stridehearth.system.InvalidActivityFileException
 import com.jacobcraig.stridehearth.system.ParsedActivity
 import com.jacobcraig.stridehearth.system.fit.FitActivityParser
@@ -29,6 +32,8 @@ class ActivityImportService(
     private val activityHistory: ActivityHistory,
     private val bestEffortRefresh: BestEffortRefresh,
     private val derivedDataRefresh: DerivedDataRefresh,
+    private val storageQuota: StorageQuota,
+    private val athleteRollups: AthleteRollups,
     private val transactionTemplate: TransactionTemplate,
 ) {
     /**
@@ -40,6 +45,8 @@ class ActivityImportService(
      * Must not be called inside a transaction: the duplicate-race retry needs a fresh one.
      *
      * @throws InvalidActivityFileException when the file cannot be read as an activity or yields none.
+     * @throws StorageQuotaExceededException when the athlete is at their **Storage Quota**, or the file would take them
+     *   over it. Nothing is stored.
      */
     fun import(
         file: InputStreamSource,
@@ -50,6 +57,8 @@ class ActivityImportService(
         check(!TransactionSynchronizationManager.isActualTransactionActive()) {
             "Activity import owns its transaction and must not run inside a caller's transaction"
         }
+        // Only spares parsing a file that cannot be kept: the binding check runs before the commit.
+        storageQuota.requireRoom(userId)
         val parsed = fitActivityParser.parse(file)
         if (parsed.isEmpty()) throw InvalidActivityFileException("The file contains no activities")
         return try {
@@ -121,6 +130,7 @@ class ActivityImportService(
             }
         }
 
+        if (savedActivities.isNotEmpty() || upgradedActivities.isNotEmpty()) athleteRollups.markStorageGrowth(userId)
         return checkNotNull(ImportOutcome.of(savedActivities, upgradedActivities, duplicateActivities)) {
             "A non-empty parse always creates, upgrades or matches an Activity"
         }
