@@ -450,9 +450,22 @@ describe('Settings explains Thresholds and Zones', () => {
 
     const panel = document.getElementById(toggle.getAttribute('aria-controls')!);
     expect(panel).toHaveTextContent(
-      /max hr and resting hr: vo2max \(how much oxygen you can use\), race prognosis \(predicted/i,
+      /max hr and resting hr: vo2max, race prognosis \(predicted race times\)/i,
+    );
+    expect(within(panel!).getByRole('button', { name: 'VO2max' })).toHaveAccessibleDescription(
+      /most oxygen your body can use/i,
     );
     expect(panel).toHaveTextContent(/field tests/i);
+  });
+
+  it('says what an unset LTHR unlocks', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
+    renderAt('/settings', runner);
+
+    const card = await screen.findByRole('region', { name: 'Thresholds' });
+    expect(
+      within(card).getByText('Not set: unlocks heart-rate Zones and Load Focus by heart rate.'),
+    ).toBeInTheDocument();
   });
 
   it('changes the measuring hint with the selected Threshold', async () => {
@@ -486,6 +499,46 @@ describe('Settings explains Thresholds and Zones', () => {
     expect(screen.getByLabelText(/value \(bpm\)/i)).toHaveFocus();
   });
 
+  it('"Add LTHR" clears the value and the error left from another Threshold', async () => {
+    stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
+    renderAt('/settings', runner);
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText('Threshold'), 'THRESHOLD_PACE');
+    await user.type(screen.getByLabelText(/pace \(min:sec per km\)/i), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+    expect(screen.getByText(/enter the pace as min:sec/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add LTHR' }));
+
+    expect(screen.getByLabelText(/value \(bpm\)/i)).toHaveValue('');
+    expect(screen.queryByText(/enter the pace as min:sec/i)).not.toBeInTheDocument();
+  });
+
+  it('"Add threshold pace" clears an error the Server gave for another Threshold', async () => {
+    stubApi({
+      'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }),
+      'POST /api/athlete/thresholds': () => ({
+        status: 400,
+        body: {
+          kind: 'VALIDATION_FAILED',
+          message: 'Validation failed',
+          fieldErrors: { value: 'must be at most 250' },
+        },
+      }),
+    });
+    renderAt('/settings', runner);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText(/value \(bpm\)/i), '900');
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+    expect(await screen.findByText('must be at most 250')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add threshold pace' }));
+
+    expect(screen.queryByText('must be at most 250')).not.toBeInTheDocument();
+  });
+
   it('"Add threshold pace" in the empty pace Zones selects it and focuses its value', async () => {
     stubApi({ 'GET /api/athlete/thresholds': () => ({ status: 200, body: empty }) });
     renderAt('/settings', runner);
@@ -503,7 +556,7 @@ describe('Settings explains Thresholds and Zones', () => {
 
     const hrZones = await screen.findByRole('table', { name: /heart-rate zones/i });
     expect(hrZones).toHaveAccessibleDescription(
-      /^Z1 recovery · Z2 aerobic endurance \(most easy running\) · Z3 tempo · Z4 just below threshold · Z5 hard intervals\./,
+      /^Z1 recovery · Z2 aerobic endurance \(most easy running\) · Z3 tempo · Z4 close to threshold · Z5 hard intervals\./,
     );
     expect(within(hrZones).getByRole('button', { name: 'Seiler zone' })).toBeInTheDocument();
     expect(

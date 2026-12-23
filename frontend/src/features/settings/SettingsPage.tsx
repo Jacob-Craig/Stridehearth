@@ -1,4 +1,12 @@
-import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   browserTimeZone,
   useAcceptProposal,
@@ -110,13 +118,8 @@ interface SettingsPageProps {
 
 /** The athlete's settings: time zone, **Thresholds** with their history, **Zones** and suggested updates. */
 export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps) {
-  // The Add-an-entry form's Threshold lives here so a Zones empty state can preselect it.
-  const [kind, setKind] = useState<ThresholdKind>('LTHR');
-  const valueRef = useRef<HTMLInputElement>(null);
-  const startEntry = (next: ThresholdKind) => {
-    setKind(next);
-    valueRef.current?.focus();
-  };
+  const entryForm = useRef<EntryFormHandle>(null);
+  const zonePurposesId = useId();
   return (
     <div className="space-y-6">
       <header className="border-b border-slate-200 dark:border-slate-800 pb-4">
@@ -133,13 +136,7 @@ export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <CurrentThresholds
-          userId={userId}
-          thresholds={thresholds}
-          kind={kind}
-          onKindChange={setKind}
-          valueRef={valueRef}
-        />
+        <CurrentThresholds userId={userId} thresholds={thresholds} formRef={entryForm} />
         <TimeZoneSetting userId={userId} timeZone={timeZone} />
       </div>
 
@@ -150,7 +147,7 @@ export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps
           </h2>
           {(thresholds.heartRateZones !== null || thresholds.paceZones !== null) && (
             // One caption for both tables, not a column, so the ranges keep their width on a phone.
-            <p id="zone-purposes" className={hintClass}>
+            <p id={zonePurposesId} className={hintClass}>
               {ZONE_PURPOSES.map((purpose, i) => `Z${i + 1} ${purpose}`).join(' · ')}. Seiler zones
               group the five into easy (1), threshold (2) and hard (3); Polarized Load Focus uses
               them.
@@ -158,8 +155,16 @@ export function SettingsPage({ userId, timeZone, thresholds }: SettingsPageProps
           )}
         </div>
         <div className="grid gap-6 lg:grid-cols-2">
-          <HeartRateZones zones={thresholds.heartRateZones} onAdd={() => startEntry('LTHR')} />
-          <PaceZones zones={thresholds.paceZones} onAdd={() => startEntry('THRESHOLD_PACE')} />
+          <HeartRateZones
+            zones={thresholds.heartRateZones}
+            purposesId={zonePurposesId}
+            onAdd={() => entryForm.current?.start('LTHR')}
+          />
+          <PaceZones
+            zones={thresholds.paceZones}
+            purposesId={zonePurposesId}
+            onAdd={() => entryForm.current?.start('THRESHOLD_PACE')}
+          />
         </div>
       </section>
 
@@ -229,17 +234,21 @@ function SuggestedUpdates({
   );
 }
 
-interface EntryFormProps {
-  readonly userId: number | undefined;
-  readonly kind: ThresholdKind;
-  readonly onKindChange: (kind: ThresholdKind) => void;
-  readonly valueRef: RefObject<HTMLInputElement | null>;
+/** What a Zones empty state uses to start an entry in the Add-an-entry form. */
+interface EntryFormHandle {
+  /** Selects a Threshold, clears what was typed for another one and focuses the value. */
+  start(kind: ThresholdKind): void;
 }
 
 function CurrentThresholds({
+  userId,
   thresholds,
-  ...form
-}: EntryFormProps & { readonly thresholds: AthleteThresholdsResponseDto }) {
+  formRef,
+}: {
+  readonly userId: number | undefined;
+  readonly thresholds: AthleteThresholdsResponseDto;
+  readonly formRef: Ref<EntryFormHandle>;
+}) {
   const { current } = thresholds;
   const values: ReadonlyArray<[ThresholdKind, number | null]> = [
     ['LTHR', current.lthr],
@@ -250,7 +259,7 @@ function CurrentThresholds({
   ];
   return (
     <section aria-labelledby="thresholds-heading" className={cardClass}>
-      <ChartExplainer explainer={thresholdsExplainer} headingId="thresholds-heading" />
+      <ChartExplainer explainer={thresholdsExplainer} headingId="thresholds-heading" guideLink />
       {/* One row per Threshold, so an unset one's "unlocks" line has the card's width to wrap in. */}
       <dl className="grid grid-cols-[6.75rem_1fr] gap-x-3 gap-y-1.5 text-sm">
         {values.map(([kind, value]) => (
@@ -273,7 +282,7 @@ function CurrentThresholds({
           </div>
         ))}
       </dl>
-      <AddEntryForm {...form} />
+      <AddEntryForm userId={userId} ref={formRef} />
     </section>
   );
 }
@@ -281,14 +290,36 @@ function CurrentThresholds({
 /** The Server's valid range for a threshold pace, as speeds in m/s (16:40 to 2:05 per km). */
 const THRESHOLD_SPEED_RANGE = { min: 1.0, max: 8.0 };
 
-function AddEntryForm({ userId, kind, onKindChange, valueRef }: EntryFormProps) {
+function AddEntryForm({
+  userId,
+  ref,
+}: {
+  readonly userId: number | undefined;
+  readonly ref: Ref<EntryFormHandle>;
+}) {
   const record = useRecordThreshold(userId);
   const dateHintId = useId();
   const valueHintId = useId();
+  const valueRef = useRef<HTMLInputElement>(null);
+  const [kind, setKind] = useState<ThresholdKind>('LTHR');
   const [effectiveDate, setEffectiveDate] = useState(today);
   const [value, setValue] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+
+  // A value or an error belongs to the Threshold it was typed for, so neither outlives a new choice.
+  const selectKind = (next: ThresholdKind) => {
+    setKind(next);
+    setValue('');
+    setLocalError(null);
+    record.reset();
+  };
+  useImperativeHandle(ref, () => ({
+    start: (next) => {
+      selectKind(next);
+      valueRef.current?.focus();
+    },
+  }));
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -338,11 +369,7 @@ function AddEntryForm({ userId, kind, onKindChange, valueRef }: EntryFormProps) 
           <span>Threshold</span>
           <select
             value={kind}
-            onChange={(e) => {
-              onKindChange(e.target.value as ThresholdKind);
-              setValue('');
-              setLocalError(null);
-            }}
+            onChange={(e) => selectKind(e.target.value as ThresholdKind)}
             className={inputClass}
           >
             {KINDS.map((k) => (
@@ -488,9 +515,11 @@ function ZonesEmptyState({
 
 function HeartRateZones({
   zones,
+  purposesId,
   onAdd,
 }: {
   readonly zones: readonly HeartRateZoneDto[] | null;
+  readonly purposesId: string;
   readonly onAdd: () => void;
 }) {
   return (
@@ -504,6 +533,7 @@ function HeartRateZones({
       ) : (
         <ZoneTable
           caption="Heart-rate zones"
+          purposesId={purposesId}
           rows={zones.map((zone) => ({
             zone: zone.zone,
             range: heartRateRange(zone),
@@ -517,9 +547,11 @@ function HeartRateZones({
 
 function PaceZones({
   zones,
+  purposesId,
   onAdd,
 }: {
   readonly zones: readonly PaceZoneDto[] | null;
+  readonly purposesId: string;
   readonly onAdd: () => void;
 }) {
   return (
@@ -532,6 +564,7 @@ function PaceZones({
       ) : (
         <ZoneTable
           caption="Pace zones"
+          purposesId={purposesId}
           rows={zones.map((zone) => ({
             zone: zone.zone,
             range: paceRange(zone),
@@ -545,13 +578,16 @@ function PaceZones({
 
 function ZoneTable({
   caption,
+  purposesId,
   rows,
 }: {
   readonly caption: string;
+  /** The id of the caption that says what each Zone is for. */
+  readonly purposesId: string;
   readonly rows: ReadonlyArray<{ zone: number; range: string; seilerZone: number }>;
 }) {
   return (
-    <table className={tableClass} aria-describedby="zone-purposes">
+    <table className={tableClass} aria-describedby={purposesId}>
       <caption className="sr-only">{caption}</caption>
       <thead className={theadClass}>
         <tr>

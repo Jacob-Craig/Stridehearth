@@ -100,7 +100,7 @@ export function unsetText(kind: ThresholdKind): string {
 export const thresholdsExplainer: Explainer = {
   id: 'thresholds',
   title: 'Thresholds',
-  subtitle: 'What your Zones, Training Load and fitness (VO2max) are measured against.',
+  subtitle: 'What your Zones, Training Load and aerobic fitness (VO2max) are measured against.',
   whatItShows: (
     <p>
       Five values about your body: three heart rates in bpm, a pace per km and a running power in
@@ -110,12 +110,12 @@ export const thresholdsExplainer: Explainer = {
   howToRead: (
     <ul>
       <li>
-        <Term id="max-hr" /> and <Term id="resting-hr" />: <Term id="vo2max" /> (how much oxygen you
-        can use), Race Prognosis (predicted race times) and heart-rate Training Load.
+        <Term id="max-hr" /> and <Term id="resting-hr" />: <Term id="vo2max" />, Race Prognosis
+        (predicted race times) and heart-rate Training Load.
       </li>
       <li>
-        <Term id="lthr" />: heart-rate Zones, Load Focus (your mix of easy and hard running) by
-        heart rate, a more exact heart-rate Training Load.
+        <Term id="lthr" />: heart-rate Zones, heart-rate Load Focus (your easy-to-hard mix), a more
+        exact heart-rate Training Load.
       </li>
       <li>
         <Term id="threshold-pace">Threshold pace</Term>: pace Zones, pace Training Load and Load
@@ -128,24 +128,25 @@ export const thresholdsExplainer: Explainer = {
   ),
   whatToDo: (
     <p>
-      Start with LTHR or Threshold pace so your Zones appear. The hints under Value are common field
+      Start with LTHR or Threshold pace so your Zones appear. The hints in Settings are common field
       tests, not lab tests: a close value is fine. Update one after a race, or accept a suggestion.
     </p>
   ),
   whatItNeeds: (
     <p>A heart-rate monitor for the heart rates, and a running power meter for critical power.</p>
   ),
-  terms: ['max-hr', 'resting-hr', 'lthr', 'threshold-pace', 'cp'],
+  terms: ['max-hr', 'resting-hr', 'vo2max', 'lthr', 'threshold-pace', 'cp'],
 };
 
 /**
  * What each of Friel's five running Zones is for, Z1 first. Friel names them recovery, aerobic, tempo,
- * sub-threshold and above threshold; Z4 ends at LTHR or threshold pace, so it is "just below threshold".
+ * sub-threshold and above threshold. Heart-rate Z4 ends at LTHR but pace Z4 a little past threshold pace, so
+ * it is "close to threshold" for both.
  */
 export const ZONE_PURPOSES: readonly string[] = [
   'recovery',
   'aerobic endurance (most easy running)',
   'tempo',
-  'just below threshold',
+  'close to threshold',
   'hard intervals',
 ];
