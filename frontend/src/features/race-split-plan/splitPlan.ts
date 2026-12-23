@@ -80,8 +80,7 @@ export function predictedGoal(
 }
 
 export type ParsedGoalTime =
-  | { readonly ok: true; readonly seconds: number }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly seconds: number } | { readonly ok: false; readonly error: string };
 
 const GOAL_TIME_PATTERN = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/;
 

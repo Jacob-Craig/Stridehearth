@@ -1,16 +1,17 @@
-import { Link } from '@tanstack/react-router';
-import type { ActivityDetailDto } from '../../api/generated/types.gen';
-import { formatTrainingLoad, formatTrainingLoadUnavailableReason } from '../../lib/format';
+import type { ActivityDetailDto, TrainingLoadMethod } from '../../api/generated/types.gen';
+import { Term } from '../explainers/Term';
+import type { TermId } from '../explainers/terms';
+import { AbsenceNote, trainingLoadAbsence } from './metricAbsence';
 
-const REASON_CLASS = 'mt-1 block text-xs font-medium text-slate-500 dark:text-slate-400';
-
-/** Reasons the athlete fixes on the settings page, where Thresholds are recorded. */
-const SETTINGS_REASONS: ReadonlySet<string> = new Set(['NO_THRESHOLDS', 'INCONSISTENT_THRESHOLDS']);
+const METHODS: Readonly<Record<TrainingLoadMethod, readonly [label: string, term: TermId]>> = {
+  RSS: ['RSS', 'rss'],
+  RTSS: ['rTSS', 'rtss'],
+  HRSS: ['HRSS', 'hrss'],
+};
 
 /**
- * An Activity's **Training Load** as `87 · rTSS`, or "No Training Load" with the reason it has none;
- * when Thresholds are missing or contradict each other, the reason links to the settings page where they are
- * recorded.
+ * An Activity's **Training Load** as `87 · rTSS`, its **Training Load Method** a `Term`; or "No Training Load" with
+ * the reason it has none and its fix, which links to the page that makes it.
  */
 export function TrainingLoadValue({
   activity,
@@ -21,22 +22,18 @@ export function TrainingLoadValue({
   >;
 }) {
   const { sport, trainingLoad, trainingLoadUnavailableReason: reason } = activity;
-  if (trainingLoad) return <>{formatTrainingLoad(trainingLoad)}</>;
+  if (trainingLoad) {
+    const [label, term] = METHODS[trainingLoad.method];
+    return (
+      <>
+        {Math.round(trainingLoad.value)} · <Term id={term}>{label}</Term>
+      </>
+    );
+  }
   return (
     <>
       <span className="text-base">No Training Load</span>
-      {reason && SETTINGS_REASONS.has(reason) ? (
-        <Link
-          to="/settings"
-          className={`${REASON_CLASS} underline hover:text-slate-700 dark:hover:text-slate-200`}
-        >
-          {formatTrainingLoadUnavailableReason(reason, sport)}
-        </Link>
-      ) : (
-        reason && (
-          <span className={REASON_CLASS}>{formatTrainingLoadUnavailableReason(reason, sport)}</span>
-        )
-      )}
+      {reason && <AbsenceNote copy={trainingLoadAbsence(reason, sport)} />}
     </>
   );
 }

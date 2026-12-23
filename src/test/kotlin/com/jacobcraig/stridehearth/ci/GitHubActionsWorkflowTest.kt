@@ -410,6 +410,20 @@ class GitHubActionsWorkflowTest {
     }
 
     @Test
+    fun `each pushed image backs up a database before its digest is handed to publish-image`() {
+        val steps = steps("image")
+        assertConfiguresJava17(steps)
+        val push = steps.indexOfFirst { (it["uses"] as? String).orEmpty().startsWith("docker/build-push-action") }
+        val imageTest = steps.indexOfFirst { (it["run"] as? String).orEmpty().contains("./gradlew imageTest") }
+        val upload = steps.indexOfFirst { (it["uses"] as? String).orEmpty().startsWith("actions/upload-artifact") }
+        assertTrue(imageTest in (push + 1) until upload, "imageTest must run after the push and before the digest upload")
+        val step = steps[imageTest]
+        assertTrue(step["run"].toString().contains("-Pimage=\$IMAGE_REPOSITORY@\$DIGEST"), "imageTest must test the pushed digest: $step")
+        assertEquals("\${{ steps.build.outputs.digest }}", (step["env"] as Map<*, *>)["DIGEST"])
+        assertNull(step["continue-on-error"], "a failed backup must stop the image from being published")
+    }
+
+    @Test
     fun `image-tags decides the tags from the full history with the tested script`() {
         val imageTags = job("image-tags")
         assertEquals("github.event_name == 'push'", imageTags["if"])

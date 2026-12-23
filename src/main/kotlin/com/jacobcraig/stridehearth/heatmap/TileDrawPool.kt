@@ -41,8 +41,9 @@ import kotlin.math.min
  * - **Small tiles stay on one thread.** A tile gets one worker per [activitiesPerWorker] Activities, so it is drawn on
  *   several threads only from twice that.
  * - **Memory.** A helper's buffers (a canvas mask and its counts, about 1.5 MB) are reused across tiles, and there are
- *   at most two per pool thread, made on first use. A configured thread count above the available processors is capped
- *   at them ([configuredThreads]), so a typo cannot make hundreds of threads and buffers. A helper that cannot make a
+ *   at most two per pool thread, made on first use. The application's constructor caps `draw-threads` at the available
+ *   processors ([configuredThreads]), so a typo cannot make hundreds of threads and buffers; the internal one, for
+ *   tests and the performance harness, takes its thread count as it is. A helper that cannot make a
  *   buffer (out of memory) does nothing, as one that finds none free does.
  */
 @Component
@@ -80,7 +81,8 @@ class TileDrawPool internal constructor(
                 TimeUnit.MILLISECONDS,
                 ArrayBlockingQueue(helpers * QUEUED_PER_THREAD),
                 { task ->
-                    // A thread that died is replaced; forget it so the list stays at the pool's size.
+                    // A thread that died is replaced; forget the dead ones so the list cannot grow without bound. The
+                    // dying thread makes its own replacement, so it is still alive here and is forgotten next time.
                     poolThreads.removeIf { !it.isAlive }
                     Thread(task, "$THREAD_PREFIX${count.incrementAndGet()}").apply { isDaemon = true }.also(poolThreads::add)
                 },

@@ -1,11 +1,11 @@
 import java.io.File
 
 plugins {
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.spring") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.spring") version "2.5.0"
     id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.7"
-    kotlin("plugin.jpa") version "2.4.21"
+    kotlin("plugin.jpa") version "2.5.0"
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
 }
 
@@ -67,8 +67,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // Source: https://mvnrepository.com/artifact/com.garmin/fit
-    implementation("com.garmin:fit:21.222.0")
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.2.1")
+    implementation("com.garmin:fit:21.223.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.3.0")
 }
 
 kotlin {
@@ -130,7 +130,7 @@ tasks.register<Test>("performanceTest") {
 }
 
 // The image-level backup test (#103) is tagged `image`: it runs the built release image's own pg_dump against PostGIS 18,
-// so it needs an image first. `docker build -t stridehearth:local . && ./gradlew imageTest -Pimage=stridehearth:local`.
+// so it needs an image first; CI's image job runs it on each image it pushes. `docker build -t stridehearth:local . && ./gradlew imageTest -Pimage=stridehearth:local`.
 tasks.register<Test>("imageTest") {
     group = "verification"
     description = "Runs the built release image's pg_dump against a PostGIS 18 Testcontainer (-Pimage=<tag>; not part of check)"
@@ -246,6 +246,7 @@ val frontendBuild =
             "frontend/package-lock.json",
             "frontend/tsconfig.json",
             "frontend/vite.config.ts",
+            "frontend/scripts/requireReactCompiler.ts",
         )
         outputs.dir("frontend/dist")
     }

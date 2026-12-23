@@ -34,6 +34,12 @@ export const TERM_IDS = [
   'seiler-zone',
   'intensity-distribution',
   'stamina',
+  'rss',
+  'rtss',
+  'hrss',
+  'ambient-temperature',
+  'heat-acclimation',
+  'altitude-acclimation',
 ] as const;
 
 export type TermId = (typeof TERM_IDS)[number];
@@ -138,7 +144,7 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Max HR',
     expansion: 'Maximum heart rate',
     definition:
-      'The highest heart rate, in bpm, you reach in an all-out effort. With Resting HR it lets us estimate your VO2max.',
+      'The highest heart rate, in bpm, you reach in an all-out effort. With Resting HR it lets us estimate your aerobic fitness (VO2max).',
   },
   // Threshold: resting HR.
   'resting-hr': {
@@ -146,7 +152,7 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Resting HR',
     expansion: 'Resting heart rate',
     definition:
-      'Your heart rate, in bpm, when fully at rest, such as just after waking. With Max HR it lets us estimate your VO2max.',
+      'Your heart rate, in bpm, when fully at rest, such as on waking. With Max HR it lets us estimate your aerobic fitness (VO2max).',
   },
   // Threshold: threshold pace; pace Zones and rTSS Training Load use it.
   'threshold-pace': {
@@ -250,5 +256,49 @@ export const TERMS: Readonly<Record<TermId, TermDefinition>> = {
     label: 'Stamina',
     definition:
       'How much of your D′ you have left at each moment of a Run, from 100% (full) to 0% (empty).',
+  },
+  // Training Load Method RSS: power against Critical Power, for Runs, Walks and Hikes; tried first.
+  rss: {
+    id: 'rss',
+    label: 'RSS',
+    expansion: 'Running Stress Score',
+    definition:
+      'Training Load from running power against your Critical Power. Used first, when a Run, Walk or Hike has power and CP is set.',
+  },
+  // Training Load Method rTSS: NGP against threshold pace over Moving Time, for Runs; tried second.
+  rtss: {
+    id: 'rtss',
+    label: 'rTSS',
+    definition:
+      'Training Load from a Run’s Normalized Graded Pace against your threshold pace. Used when RSS is not possible.',
+  },
+  // Training Load Method HRSS: Banister's TRIMP over heart rate, normalised to one hour at LTHR; any sport; last.
+  hrss: {
+    id: 'hrss',
+    label: 'HRSS',
+    expansion: 'Heart Rate Stress Score',
+    definition:
+      'Training Load from heart rate, using your Resting and Max HR. Used for any sport when power and pace cannot be.',
+  },
+  // Ambient Temperature: the device's median temperature less the 6 °C Wrist-Heat Correction, or a weather service.
+  'ambient-temperature': {
+    id: 'ambient-temperature',
+    label: 'Ambient Temperature',
+    definition:
+      'The air temperature during the activity: your watch’s reading less 6 °C for wrist heat, or a weather service’s.',
+  },
+  // Heat Acclimation: +100/14 a day with 20 min or more above 22 °C, −100/21 any other day.
+  'heat-acclimation': {
+    id: 'heat-acclimation',
+    label: 'Heat Acclimation',
+    definition:
+      'How adapted you are to heat, 0–100%. A day with 20 min or more of activity above 22 °C raises it; other days lower it.',
+  },
+  // Altitude Acclimation: as Heat Acclimation, for 20 min or more above 800 m Mean Altitude.
+  'altitude-acclimation': {
+    id: 'altitude-acclimation',
+    label: 'Altitude Acclimation',
+    definition:
+      'How adapted you are to altitude, 0–100%. A day with 20 min or more of activity above 800 m raises it; other days lower it.',
   },
 };

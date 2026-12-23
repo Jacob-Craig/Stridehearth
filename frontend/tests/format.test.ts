@@ -6,7 +6,6 @@ import {
   formatDate,
   formatDateTime,
   formatDecouplingPercent,
-  formatDecouplingUnavailableReason,
   formatDistanceKm,
   formatDistanceMeters,
   formatDistanceRangeKm,
@@ -18,8 +17,6 @@ import {
   formatPacePerKm,
   formatStaminaPercent,
   formatTemperatureC,
-  formatTrainingLoad,
-  formatVo2maxUnavailableReason,
 } from '../src/lib/format';
 
 describe('formatDuration', () => {
@@ -206,32 +203,6 @@ describe('decouplingStatus', () => {
   it('is drifting at 5 percent or more', () => {
     expect(decouplingStatus(5)).toBe('drifting');
     expect(decouplingStatus(12.5)).toBe('drifting');
-  });
-});
-
-describe('formatDecouplingUnavailableReason', () => {
-  it('explains each reason', () => {
-    expect(formatDecouplingUnavailableReason('NO_HEART_RATE')).toBe('No heart rate');
-    expect(formatDecouplingUnavailableReason('HEART_RATE_GAP_IN_HALF')).toBe(
-      'Heart rate missing in one half',
-    );
-    expect(formatDecouplingUnavailableReason('TOO_SHORT')).toBe('Needs 30 min of running');
-    expect(formatDecouplingUnavailableReason('NOT_STEADY')).toBe('Pace too variable');
-    expect(formatDecouplingUnavailableReason('NO_PACE_DATA')).toBe('No pace data');
-  });
-});
-
-describe('formatVo2maxUnavailableReason', () => {
-  it('explains a Run without Activity Details', () => {
-    expect(formatVo2maxUnavailableReason('NO_ACTIVITY_DETAILS')).toBe('No recorded data');
-  });
-});
-
-describe('formatTrainingLoad', () => {
-  it('rounds the load to an integer and names the method', () => {
-    expect(formatTrainingLoad({ value: 87.4, method: 'RTSS' })).toBe('87 · rTSS');
-    expect(formatTrainingLoad({ value: 99.5, method: 'RSS' })).toBe('100 · RSS');
-    expect(formatTrainingLoad({ value: 0.2, method: 'HRSS' })).toBe('0 · HRSS');
   });
 });
 
