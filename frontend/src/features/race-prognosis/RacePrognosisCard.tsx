@@ -1,15 +1,23 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { RacePrognosisCurrentDto, RacePrognosisDayDto } from '../../api/generated/types.gen';
+import { latestRunQueryOptions } from '../../api/activities';
+import type {
+  ActivitySummaryDto,
+  RacePrognosisCurrentDto,
+  RacePrognosisDayDto,
+} from '../../api/generated/types.gen';
 import { type RaceConditions, racePrognosisQueryOptions } from '../../api/racePrognosis';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { useColorScheme } from '../../lib/colorScheme';
 import { formatDate } from '../../lib/format';
 import { parseApiError } from '../../utils/error';
 import { loadPrognosisChart } from '../charts/lazyCharts';
+import { ChartExplainer } from '../explainers/ChartExplainer';
+import { Term, TermText } from '../explainers/Term';
 import { type MountedRenderer, useLazyRenderer } from '../telemetry/useLazyRenderer';
 import type { PrognosisChartHandle } from './prognosisChart';
+import { isTooOldToCount, localDay, prognosisInsight } from './prognosisInsight';
 import {
   alignedPrognosisData,
   type ConditionsForm,
@@ -20,14 +28,18 @@ import {
   parseConditions,
   RACE_DISTANCES,
 } from './prognosisSeries';
+import { racePrognosisExplainer } from './racePrognosisExplainer';
 
 type PrognosisChartModule = typeof import('./prognosisChart');
 
 const HEADING_ID = 'race-prognosis-heading';
 const BLANK_FORM: ConditionsForm = { temperatureC: '', elevationGainM: '' };
+const LINK_CLASS = 'font-semibold text-blue-600 dark:text-blue-400 hover:underline';
 
 interface RacePrognosisCardProps {
   readonly userId: number | undefined;
+  /** The Athlete Time Zone their Runs' days are counted in; UTC when unset. */
+  readonly timeZone?: string | null | undefined;
 }
 
 /**
@@ -35,7 +47,7 @@ interface RacePrognosisCardProps {
  * their Effective VO2max and Marathon Shape, with optional race-day **Course Derating**, and the daily trend.
  * Each set of race-day conditions is its own query; a failure stays inside the card.
  */
-export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
+export function RacePrognosisCard({ userId, timeZone }: RacePrognosisCardProps) {
   const [conditions, setConditions] = useState<RaceConditions>({});
   const prognosis = useQuery({
     ...racePrognosisQueryOptions(userId, conditions),
@@ -45,15 +57,24 @@ export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
     placeholderData: keepPreviousData,
   });
   const hasConditions = Object.keys(conditions).length > 0;
+  const insight = prognosis.status === 'success' ? prognosisInsight(prognosis.data) : undefined;
+  // Without a prognosis today, the latest Run is what the athlete would check first.
+  const latestRun = useQuery({
+    ...latestRunQueryOptions(userId),
+    enabled: insight?.kind === 'stale' || insight?.kind === 'none',
+  });
 
   return (
     <section
       aria-labelledby={HEADING_ID}
       className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"
     >
-      <h2 id={HEADING_ID} className="mb-3 text-lg font-bold">
-        Race Prognosis
-      </h2>
+      <ChartExplainer
+        explainer={racePrognosisExplainer}
+        headingId={HEADING_ID}
+        insight={insight && <TermText text={insight.text} />}
+        guideLink
+      />
       {prognosis.status === 'pending' ? (
         <p className="py-2 text-slate-500 dark:text-slate-400">Loading…</p>
       ) : prognosis.status === 'error' ? (
@@ -62,10 +83,10 @@ export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
         </ErrorAlert>
       ) : prognosis.data.current !== null ? (
         <Predictions current={prognosis.data.current} />
-      ) : prognosis.data.days.length > 0 ? (
-        <NoRecentRuns lastDay={prognosis.data.days.at(-1)!.day} />
+      ) : insight?.kind === 'stale' ? (
+        <QualifyingRun latestRun={latestRun.data} timeZone={timeZone} />
       ) : (
-        <EmptyPrognosis />
+        <EmptyPrognosis latestRunId={latestRun.data?.id} />
       )}
       {/* One form outside the status switch, so typed conditions survive a failed or empty derated query. */}
       {(hasConditions || prognosis.data?.current != null) && (
@@ -78,37 +99,86 @@ export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
   );
 }
 
-/** After a break: no prognosis today, but the trend up to the last qualifying day still shows. */
-function NoRecentRuns({ lastDay }: { lastDay: string }) {
+/** A link to the athlete's latest Run; its Activity page says why it has no VO2max Estimate when it has none. */
+function LatestRunLink({ id, children = 'your latest run' }: { id: number; children?: string }) {
   return (
-    <p className="py-2 text-sm text-slate-500 dark:text-slate-400">
-      No recent qualifying runs: your last prognosis was on {formatDate(lastDay)}. Record a steady
-      run with heart rate, with your max and resting heart rate set in{' '}
-      <Link
-        to="/settings"
-        className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-      >
-        Settings
-      </Link>
-      , to update it.
+    <Link to="/activities/$activityId" params={{ activityId: String(id) }} className={LINK_CLASS}>
+      {children}
+    </Link>
+  );
+}
+
+function SettingsLink() {
+  return (
+    <Link to="/settings" className={LINK_CLASS}>
+      Settings
+    </Link>
+  );
+}
+
+function ImportLink() {
+  return (
+    <Link to="/activities/import" className={LINK_CLASS}>
+      Import
+    </Link>
+  );
+}
+
+/**
+ * After a break: no prognosis today, but the trend up to the last qualifying day still shows. It says what
+ * counts, then the fix: a new Run when the latest is too old to count, or that Run's page and the
+ * Thresholds when it is recent but did not count.
+ */
+function QualifyingRun({
+  latestRun,
+  timeZone,
+}: {
+  latestRun: ActivitySummaryDto | null | undefined;
+  timeZone: string | null | undefined;
+}) {
+  const runDay = latestRun && localDay(new Date(latestRun.startedAt), timeZone);
+  return (
+    <p className="py-2 text-sm text-slate-600 dark:text-slate-400">
+      A run counts when it lasts at least 20 minutes at a steady pace, above an easy jog, with heart
+      rate on most of it and at most 20 m climb per km.{' '}
+      {latestRun && runDay && isTooOldToCount(runDay, localDay(new Date(), timeZone)) ? (
+        <>
+          <LatestRunLink id={latestRun.id}>Your latest run</LatestRunLink> was on{' '}
+          {formatDate(runDay)}, too long ago to count: record or <ImportLink /> a new one.
+        </>
+      ) : (
+        <>
+          {latestRun ? (
+            <>
+              Open <LatestRunLink id={latestRun.id} /> to see why it did not count, and check
+            </>
+          ) : (
+            'Check'
+          )}{' '}
+          your <Term id="max-hr" /> and <Term id="resting-hr" /> in <SettingsLink />.
+        </>
+      )}
     </p>
   );
 }
 
-function EmptyPrognosis() {
+/** Before the first prognosis: what it needs, in order, each with its fix. */
+function EmptyPrognosis({ latestRunId }: { latestRunId: number | undefined }) {
   return (
-    <div className="py-2 text-slate-500 dark:text-slate-400">
-      <p className="text-lg">No prognosis yet</p>
-      <p className="mt-1 text-sm">
-        Record steady runs with heart rate and set your max and resting heart rate in{' '}
-        <Link
-          to="/settings"
-          className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-        >
-          Settings
-        </Link>{' '}
-        to get a prognosis.
-      </p>
+    <div className="py-2 text-sm text-slate-600 dark:text-slate-400">
+      <ol aria-label="How to get a prognosis" className="list-decimal space-y-1 pl-5">
+        <li>
+          Set your <Term id="max-hr" /> and <Term id="resting-hr" /> in <SettingsLink />.
+        </li>
+        <li>
+          Record or <ImportLink /> a run of at least 20 minutes at a steady pace, with heart rate.
+        </li>
+      </ol>
+      {latestRunId !== undefined && (
+        <p className="mt-2">
+          Already running? Open <LatestRunLink id={latestRunId} /> to see why it did not count.
+        </p>
+      )}
     </div>
   );
 }
@@ -118,11 +188,15 @@ function Predictions({ current }: { current: RacePrognosisCurrentDto }) {
     <>
       <dl className="mb-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
         <div>
-          <dt className="text-slate-500 dark:text-slate-400">Effective VO2max</dt>
+          <dt className="text-slate-500 dark:text-slate-400">
+            <Term id="effective-vo2max" />
+          </dt>
           <dd className="tabular-nums text-xl font-bold">{current.effectiveVo2max.toFixed(1)}</dd>
         </div>
         <div>
-          <dt className="text-slate-500 dark:text-slate-400">Marathon Shape</dt>
+          <dt className="text-slate-500 dark:text-slate-400">
+            <Term id="marathon-shape" />
+          </dt>
           <dd className="tabular-nums text-xl font-bold">
             {Math.round(current.marathonShapePct)}%
           </dd>
@@ -187,9 +261,10 @@ function ConditionsDisclosure({ onApply }: { onApply: (conditions: RaceCondition
     onApply({});
   };
 
-  const field = (name: keyof ConditionsForm, label: string) => {
+  const field = (name: keyof ConditionsForm, label: string, hint: string) => {
     const id = `race-prognosis-${name}`;
     const error = errors[name];
+    const describedBy = [`${id}-hint`, error ? `${id}-error` : undefined].filter(Boolean).join(' ');
     return (
       <div>
         <label htmlFor={id} className="text-slate-600 dark:text-slate-300">
@@ -202,9 +277,12 @@ function ConditionsDisclosure({ onApply }: { onApply: (conditions: RaceCondition
           value={form[name]}
           onChange={(event) => setForm({ ...form, [name]: event.target.value })}
           aria-invalid={error !== undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={describedBy}
           className={INPUT_CLASS}
         />
+        <p id={`${id}-hint`} className="mt-1 max-w-40 text-xs text-slate-500 dark:text-slate-400">
+          {hint}
+        </p>
         {error && (
           <p id={`${id}-error`} className="mt-1 text-xs text-red-600 dark:text-red-400">
             {error}
@@ -219,10 +297,14 @@ function ConditionsDisclosure({ onApply }: { onApply: (conditions: RaceCondition
       <summary className="cursor-pointer font-semibold text-slate-700 dark:text-slate-200">
         Race-day conditions
       </summary>
+      <p className="mt-2 text-slate-600 dark:text-slate-400">
+        <Term id="course-derating" /> slows today’s times for heat and climb. The chart below stays
+        as it is.
+      </p>
       <form onSubmit={submit} noValidate className="mt-2 flex flex-wrap items-start gap-4">
-        {field('temperatureC', 'Temperature (°C)')}
-        {field('elevationGainM', 'Course climb (m)')}
-        <div className="flex gap-2 self-end">
+        {field('temperatureC', 'Temperature (°C)', 'The expected race-day air temperature.')}
+        {field('elevationGainM', 'Course climb (m)', 'The course’s total ascent.')}
+        <div className="flex gap-2 pt-6">
           <button
             type="submit"
             className="rounded-md bg-blue-600 px-3 py-1 font-medium text-white hover:bg-blue-700"
@@ -315,7 +397,7 @@ function PrognosisTrend({
   return (
     <figure aria-label="Race Prognosis trend" className="m-0 mt-4 space-y-2">
       <figcaption className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-        Predicted pace over time
+        Predicted pace per km over time, higher is faster
       </figcaption>
       <output
         aria-label="Latest day, or the day under the cursor"
