@@ -86,7 +86,7 @@ export function RacingRoute() {
     <div className="space-y-6">
       <PageQuestion page="/analytics/racing" />
       {/* The card runs its own query, so typed race-day conditions are each their own request. */}
-      <RacePrognosisCard userId={user.id} />
+      <RacePrognosisCard userId={user.id} timeZone={user.timeZone} />
       <section
         aria-labelledby="plan-a-race-heading"
         className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm"

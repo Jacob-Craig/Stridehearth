@@ -58,7 +58,7 @@ export const racePrognosisExplainer: Explainer = {
         </Link>
         .
       </li>
-      <li>Runs of at least 20 minutes at a steady pace, with GPS and heart rate.</li>
+      <li>Runs of at least 20 minutes at a steady pace, with heart rate.</li>
       <li>Heart rate recorded for at least 80% of the run.</li>
       <li>Above an easy jog (50% of heart-rate reserve), at most 20 m climb per km.</li>
     </ul>

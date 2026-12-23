@@ -9,6 +9,8 @@ const FIVE_K_METERS = 5000;
 const MARATHON_METERS = 42195;
 /** The endurance penalty of a Marathon at 0% Marathon Shape (GLOSSARY.md, Race Prognosis). */
 const MAX_PENALTY = 0.2;
+/** The days an Effective VO2max, and so a prognosis, averages over (GLOSSARY.md). */
+const WINDOW_DAYS = 30;
 /** Below this Marathon Shape the insight names the marathon's penalty. */
 const LOW_MARATHON_SHAPE_PCT = 70;
 
@@ -19,6 +21,16 @@ const LOW_MARATHON_SHAPE_PCT = 70;
 export function enduranceFactor(meters: number, marathonShapePct: number): number {
   const reach = (meters - FIVE_K_METERS) / (MARATHON_METERS - FIVE_K_METERS);
   return 1 + MAX_PENALTY * reach * (1 - marathonShapePct / 100);
+}
+
+/**
+ * Whether a Run on `runDay` is too old to be behind a missing prognosis whose last day was `lastDay`: that
+ * day was the last to have a qualifying Run in its 30 days, so a Run up to 29 days before it may well have
+ * counted. Only a later Run is known to have no VO2max Estimate. Both are local dates (`2026-03-01`).
+ */
+export function hasAgedOut(runDay: string, lastDay: string): boolean {
+  const daysBefore = (Date.parse(lastDay) - Date.parse(runDay)) / 86_400_000;
+  return daysBefore >= WINDOW_DAYS - 1;
 }
 
 export type PrognosisInsight =

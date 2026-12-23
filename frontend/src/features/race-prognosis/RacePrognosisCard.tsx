@@ -2,7 +2,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { latestRunQueryOptions } from '../../api/activities';
-import type { RacePrognosisCurrentDto, RacePrognosisDayDto } from '../../api/generated/types.gen';
+import type {
+  ActivitySummaryDto,
+  RacePrognosisCurrentDto,
+  RacePrognosisDayDto,
+} from '../../api/generated/types.gen';
 import { type RaceConditions, racePrognosisQueryOptions } from '../../api/racePrognosis';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { useColorScheme } from '../../lib/colorScheme';
@@ -13,7 +17,7 @@ import { ChartExplainer } from '../explainers/ChartExplainer';
 import { Term, TermText } from '../explainers/Term';
 import { type MountedRenderer, useLazyRenderer } from '../telemetry/useLazyRenderer';
 import type { PrognosisChartHandle } from './prognosisChart';
-import { prognosisInsight } from './prognosisInsight';
+import { hasAgedOut, prognosisInsight } from './prognosisInsight';
 import {
   alignedPrognosisData,
   type ConditionsForm,
@@ -34,6 +38,8 @@ const LINK_CLASS = 'font-semibold text-blue-600 dark:text-blue-400 hover:underli
 
 interface RacePrognosisCardProps {
   readonly userId: number | undefined;
+  /** The Athlete Time Zone their Runs' days are counted in; the browser's when unset. */
+  readonly timeZone?: string | null | undefined;
 }
 
 /**
@@ -41,7 +47,7 @@ interface RacePrognosisCardProps {
  * their Effective VO2max and Marathon Shape, with optional race-day **Course Derating**, and the daily trend.
  * Each set of race-day conditions is its own query; a failure stays inside the card.
  */
-export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
+export function RacePrognosisCard({ userId, timeZone }: RacePrognosisCardProps) {
   const [conditions, setConditions] = useState<RaceConditions>({});
   const prognosis = useQuery({
     ...racePrognosisQueryOptions(userId, conditions),
@@ -52,12 +58,11 @@ export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
   });
   const hasConditions = Object.keys(conditions).length > 0;
   const insight = prognosis.status === 'success' ? prognosisInsight(prognosis.data) : undefined;
-  // Without a prognosis today, the latest Run's Activity page says why it has no VO2max Estimate.
+  // Without a prognosis today, the latest Run is what the athlete would check first.
   const latestRun = useQuery({
     ...latestRunQueryOptions(userId),
     enabled: insight?.kind === 'stale' || insight?.kind === 'none',
   });
-  const latestRunId = latestRun.data?.id;
 
   return (
     <section
@@ -78,10 +83,10 @@ export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
         </ErrorAlert>
       ) : prognosis.data.current !== null ? (
         <Predictions current={prognosis.data.current} />
-      ) : prognosis.data.days.length > 0 ? (
-        <QualifyingRun latestRunId={latestRunId} />
+      ) : insight?.kind === 'stale' ? (
+        <QualifyingRun latestRun={latestRun.data} lastDay={insight.lastDay} timeZone={timeZone} />
       ) : (
-        <EmptyPrognosis latestRunId={latestRunId} />
+        <EmptyPrognosis latestRunId={latestRun.data?.id} />
       )}
       {/* One form outside the status switch, so typed conditions survive a failed or empty derated query. */}
       {(hasConditions || prognosis.data?.current != null) && (
@@ -94,11 +99,11 @@ export function RacePrognosisCard({ userId }: RacePrognosisCardProps) {
   );
 }
 
-/** A link to the athlete's latest Run, whose Activity page says why it has no VO2max Estimate. */
-function LatestRunLink({ id }: { id: number }) {
+/** A link to the athlete's latest Run; its Activity page says why it has no VO2max Estimate when it has none. */
+function LatestRunLink({ id, children = 'your latest run' }: { id: number; children?: string }) {
   return (
     <Link to="/activities/$activityId" params={{ activityId: String(id) }} className={LINK_CLASS}>
-      your latest run
+      {children}
     </Link>
   );
 }
@@ -111,20 +116,53 @@ function SettingsLink() {
   );
 }
 
-/** After a break: no prognosis today, but the trend up to the last qualifying day still shows. */
-function QualifyingRun({ latestRunId }: { latestRunId: number | undefined }) {
+function ImportLink() {
+  return (
+    <Link to="/activities/import" className={LINK_CLASS}>
+      Import
+    </Link>
+  );
+}
+
+/**
+ * After a break: no prognosis today, but the trend up to the last qualifying day still shows. It says what
+ * counts, then the fix: a new Run when the latest is too old, or that Run's page and the Thresholds when it
+ * is recent but did not count.
+ */
+function QualifyingRun({
+  latestRun,
+  lastDay,
+  timeZone,
+}: {
+  latestRun: ActivitySummaryDto | null | undefined;
+  lastDay: string;
+  timeZone: string | null | undefined;
+}) {
+  // en-CA writes a day as an ISO local date.
+  const runDay =
+    latestRun &&
+    new Date(latestRun.startedAt).toLocaleDateString('en-CA', { timeZone: timeZone ?? undefined });
   return (
     <p className="py-2 text-sm text-slate-600 dark:text-slate-400">
-      A run counts when it lasts at least 20 minutes at a steady pace, above an easy jog, with GPS
-      and heart rate on most of it and at most 20 m climb per km.{' '}
-      {latestRunId === undefined ? (
-        'Check'
+      A run counts when it lasts at least 20 minutes at a steady pace, above an easy jog, with heart
+      rate on most of it and at most 20 m climb per km.{' '}
+      {latestRun && runDay && hasAgedOut(runDay, lastDay) ? (
+        <>
+          <LatestRunLink id={latestRun.id}>Your latest run</LatestRunLink> was on{' '}
+          {formatDate(runDay)}, more than 30 days ago: record or <ImportLink /> a new one.
+        </>
       ) : (
         <>
-          Open <LatestRunLink id={latestRunId} /> to see why it did not count, and check
+          {latestRun ? (
+            <>
+              Open <LatestRunLink id={latestRun.id} /> to see why it did not count, and check
+            </>
+          ) : (
+            'Check'
+          )}{' '}
+          your <Term id="max-hr" /> and <Term id="resting-hr" /> in <SettingsLink />.
         </>
-      )}{' '}
-      your <Term id="max-hr" /> and <Term id="resting-hr" /> in <SettingsLink />.
+      )}
     </p>
   );
 }
@@ -138,11 +176,7 @@ function EmptyPrognosis({ latestRunId }: { latestRunId: number | undefined }) {
           Set your <Term id="max-hr" /> and <Term id="resting-hr" /> in <SettingsLink />.
         </li>
         <li>
-          Record or{' '}
-          <Link to="/activities/import" className={LINK_CLASS}>
-            Import
-          </Link>{' '}
-          a run of at least 20 minutes at a steady pace, with GPS and heart rate.
+          Record or <ImportLink /> a run of at least 20 minutes at a steady pace, with heart rate.
         </li>
       </ol>
       {latestRunId !== undefined && (

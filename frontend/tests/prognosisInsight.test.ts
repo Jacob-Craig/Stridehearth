@@ -5,7 +5,11 @@ import type {
   RacePrognosisDayDto,
   RacePrognosisResponseDto,
 } from '../src/api/generated/types.gen';
-import { enduranceFactor, prognosisInsight } from '../src/features/race-prognosis/prognosisInsight';
+import {
+  enduranceFactor,
+  hasAgedOut,
+  prognosisInsight,
+} from '../src/features/race-prognosis/prognosisInsight';
 
 const prediction = (
   distance: RacePredictionDto['distance'],
@@ -50,6 +54,15 @@ describe('enduranceFactor', () => {
     expect(enduranceFactor(42195, 45)).toBeCloseTo(1.11, 12);
     // Half way from 5 km to the Marathon, at half Marathon Shape: a quarter of 20%.
     expect(enduranceFactor(5000 + 37195 / 2, 50)).toBeCloseTo(1.05, 12);
+  });
+});
+
+describe('hasAgedOut', () => {
+  it('takes only a Run inside the 30 days ending on the last prognosis day as one that did not count', () => {
+    // The Run behind a prognosis whose last day is 24 Nov was on 26 Oct, 29 days before.
+    expect(hasAgedOut('2026-10-26', '2026-11-24')).toBe(true);
+    expect(hasAgedOut('2026-10-27', '2026-11-24')).toBe(false);
+    expect(hasAgedOut('2026-12-01', '2026-11-24')).toBe(false);
   });
 });
 

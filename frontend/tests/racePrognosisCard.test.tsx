@@ -332,6 +332,27 @@ describe('Race Prognosis card', () => {
     expect(within(section).getByRole('status')).toHaveTextContent('24 Nov 2026');
   });
 
+  it('asks for a new run, not why the latest did not count, when it has aged out', async () => {
+    stubApi({
+      [BASE_URL]: { current: null, days: PROGNOSIS.days },
+      [LATEST_RUN_URL]: {
+        ...LATEST_RUN,
+        items: [{ ...LATEST_RUN.items[0]!, startedAt: '2026-10-26T08:00:00Z' }],
+      },
+    });
+    renderDashboard();
+
+    const section = await card();
+    expect(await within(section).findByRole('link', { name: 'Your latest run' })).toHaveAttribute(
+      'href',
+      '/activities/42',
+    );
+    expect(section).toHaveTextContent(
+      'Your latest run was on 26 Oct 2026, more than 30 days ago: record or Import a new one.',
+    );
+    expect(section).not.toHaveTextContent('why it did not count');
+  });
+
   it('explains itself in layers: subtitle, insight, and a closed "How to read this"', async () => {
     const fetch = stubApi({ [BASE_URL]: PROGNOSIS });
     renderDashboard();
