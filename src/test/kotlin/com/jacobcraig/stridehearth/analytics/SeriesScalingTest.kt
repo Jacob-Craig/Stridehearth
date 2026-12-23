@@ -118,13 +118,17 @@ class SeriesScalingTest {
         val athlete = athlete(seed = 86, days = thirtyYears, raceEvery = 1)
         val to = day(thirtyYears - 1)
 
-        val before = CalibrationCandidate.vdotEvaluations.sum()
-        val fitness = EffectiveVo2maxCalculator.series(athlete.estimates, athlete.candidates, day0, to)
-        val evaluations = CalibrationCandidate.vdotEvaluations.sum() - before
+        var evaluations = 0L
+        val fitness =
+            EffectiveVo2maxCalculator.series(athlete.estimates, athlete.candidates, day0, to) { candidate ->
+                evaluations++
+                candidate.vdot
+            }
         val history = MarathonShapeCalculator.History(athlete.distances, day0)
         fitness.forEach { history.withShape(it) }
 
         assertTrue(athlete.candidates.size > 5_000, "the history should hold thousands of candidates")
+        assertTrue(evaluations > 0, "the counter should see the series' VDOTs")
         assertTrue(
             evaluations <= 3L * athlete.candidates.size,
             "$evaluations VDOT evaluations for ${athlete.candidates.size} candidates over $thirtyYears days",

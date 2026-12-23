@@ -55,7 +55,7 @@ export function parseApiError(err: unknown): {
         fieldErrors: {},
       }))
       .with({ kind: 'FORBIDDEN' }, (e) => ({
-        generalError: e.message || 'You are not allowed to do this. Reload the page and try again.',
+        generalError: e.message || 'You are not allowed to do this.',
         fieldErrors: {},
       }))
       .with({ kind: 'METHOD_NOT_ALLOWED' }, (e) => ({

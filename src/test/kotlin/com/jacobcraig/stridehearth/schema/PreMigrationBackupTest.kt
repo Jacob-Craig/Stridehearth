@@ -6,16 +6,19 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.security.KeyPairGenerator
+import java.sql.DriverManager
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Base64
+import java.util.Properties
 import javax.crypto.EncryptedPrivateKeyInfo
 import kotlin.io.path.name
 import kotlin.io.path.writeText
@@ -188,27 +191,16 @@ class PreMigrationBackupTest {
     }
 
     @Test
-    fun `credentials in the URL's authority are used when neither the connection nor the query gives them`() {
-        val url = "jdbc:postgresql://auth%40user:p%3Ass@w@h:5432/db"
+    fun `credentials before the host are refused without repeating them, since pgjdbc reads them as part of the host name`() {
+        val url = "jdbc:postgresql://urluser:urlpw@h:5432/db"
 
-        val fromAuthority = PgDumpDumper.libpqEnvironment(DatabaseConnection(url, null, null))
-        val fromQuery = PgDumpDumper.libpqEnvironment(DatabaseConnection("$url?user=q&password=qp", null, null))
-        val own = PgDumpDumper.libpqEnvironment(DatabaseConnection(url, "app", "secret"))
+        val failure = assertFailsWith<BackupFailedException> { PgDumpDumper.libpqEnvironment(DatabaseConnection(url, "app", "secret")) }
 
-        assertEquals(
-            mapOf("PGHOST" to "h", "PGPORT" to "5432", "PGDATABASE" to "db", "PGUSER" to "auth@user", "PGPASSWORD" to "p:ss@w"),
-            fromAuthority,
-        )
-        assertEquals("q" to "qp", fromQuery["PGUSER"] to fromQuery["PGPASSWORD"])
-        assertEquals("app" to "secret", own["PGUSER"] to own["PGPASSWORD"])
-    }
-
-    @Test
-    fun `a user with no password in the authority sets only the user`() {
-        val env = PgDumpDumper.libpqEnvironment(DatabaseConnection("jdbc:postgresql://bob@h/db", null, null))
-
-        assertEquals("bob", env["PGUSER"])
-        assertTrue("PGPASSWORD" !in env, env.toString())
+        val message = failure.message.orEmpty()
+        assertTrue("SPRING_DATASOURCE_USERNAME" in message, message)
+        assertTrue("urluser" !in message && "urlpw" !in message, message)
+        val driverHost = DriverManager.getDriver(url).getPropertyInfo(url, Properties()).single { it.name == "PGHOST" }
+        assertEquals("urluser:urlpw@h", driverHost.value, "pgjdbc now reads credentials here, so the dump could too")
     }
 
     @ParameterizedTest(name = "{0}")
@@ -271,8 +263,46 @@ class PreMigrationBackupTest {
     }
 
     @Test
+    fun `an RSASSA-PSS DER sslkey is recognised as a private key`() {
+        val der =
+            KeyPairGenerator
+                .getInstance("RSASSA-PSS")
+                .apply { initialize(2048) }
+                .generateKeyPair()
+                .private.encoded
+        val key = dir.resolve("pss.pk8").also { Files.write(it, der) }
+
+        assertTrue("status 3" in dumpWithKey(key), "pg_dump should have been run")
+    }
+
+    @Test
+    fun `a PEM copy that fails part-way is deleted`() {
+        val der =
+            KeyPairGenerator
+                .getInstance("EC")
+                .apply { initialize(256) }
+                .generateKeyPair()
+                .private.encoded
+        val key = dir.resolve("client.pk8").also { Files.write(it, der) }
+        val keyed = DatabaseConnection("jdbc:postgresql://db/stridehearth?sslkey=$key", "app", "secret")
+        var copy: Path? = null
+        val dumper =
+            PgDumpDumper(keyCopyingPgDump(), writePem = { file, pem ->
+                copy = file
+                file.writeText(pem.take(40))
+                throw IOException("No space left on device")
+            })
+
+        val failure = assertFailsWith<BackupFailedException> { dumper.dump(keyed, dir.resolve("out")) }
+
+        assertTrue("No space left on device" in failure.message.orEmpty(), failure.message)
+        assertTrue(!Files.exists(checkNotNull(copy)), "the partly written key should be deleted: $copy")
+    }
+
+    @Test
     fun `a PEM sslkey is handed to pg_dump as it is`() {
-        val key = dir.resolve("client.key").also { it.writeText("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n") }
+        // The parameters block openssl writes first. A key's own armour here would hide any later key from gitleaks.
+        val key = dir.resolve("client.key").also { it.writeText("-----BEGIN EC PARAMETERS-----\nabc\n") }
 
         assertTrue("key=$key " in dumpWithKey(key))
     }

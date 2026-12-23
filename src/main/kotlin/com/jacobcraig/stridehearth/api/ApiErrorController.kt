@@ -33,6 +33,7 @@ class ApiErrorController : ErrorController {
                 ApiErrorKind.RESOURCE_NOT_FOUND -> NO_SUCH_PATH_MESSAGE
                 ApiErrorKind.PAYLOAD_TOO_LARGE -> PAYLOAD_TOO_LARGE_MESSAGE
                 ApiErrorKind.FORBIDDEN -> FORBIDDEN_MESSAGE
+                ApiErrorKind.UNAUTHORIZED -> AUTHENTICATION_REQUIRED_MESSAGE
                 else -> HttpStatus.resolve(status.value())?.reasonPhrase ?: "Bad request"
             }
         return ResponseEntity

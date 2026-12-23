@@ -46,6 +46,9 @@ enum class ApiErrorKind {
 /** The message of an `INTERNAL_ERROR` [ApiErrorResponse]. */
 const val INTERNAL_ERROR_MESSAGE = "An unexpected error occurred. Please try again."
 
+/** The message of an `UNAUTHORIZED` [ApiErrorResponse] for a request that needs a signed-in user. */
+const val AUTHENTICATION_REQUIRED_MESSAGE = "Authentication required"
+
 /**
  * The [ApiErrorKind] of an error response that no more specific handler classified, such as one Spring MVC or the
  * servlet container produced: a 404, 405, 413 or 415 has its own kind, any other 4xx is `BAD_REQUEST`, and any 5xx
