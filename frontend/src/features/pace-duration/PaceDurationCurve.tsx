@@ -88,16 +88,7 @@ export function PaceDurationCurve({ peakEfforts, criticalSpeed }: PaceDurationCu
         explainer={PACE_DURATION_EXPLAINERS[mode]}
         headingId={HEADING_ID}
         guideLink
-        insight={
-          peaks && (
-            <PaceDurationInsightLine
-              peaks={peaks}
-              criticalSpeed={criticalSpeed}
-              fit={fit}
-              mode={mode}
-            />
-          )
-        }
+        insight={peaks && insightLine({ peaks, criticalSpeed, fit, mode })}
         actions={
           hasPower && (
             <fieldset className="flex gap-1 text-sm font-medium">
@@ -189,9 +180,10 @@ function PaceDurationBody({
 
 /**
  * The insight (L2): what the athlete's model means, or why there is none and a link to the Runs that fix it.
- * Nothing while the model loads; a failed model says so here, where its reason would be.
+ * `null` while the model loads or without peaks, so the panel leaves no empty line; a failed model says so here,
+ * where its reason would be.
  */
-function PaceDurationInsightLine({
+function insightLine({
   peaks,
   criticalSpeed,
   fit,
@@ -201,7 +193,7 @@ function PaceDurationInsightLine({
   criticalSpeed: QueryState<CriticalSpeedResponseDto>;
   fit: CriticalSpeedFitDto | null;
   mode: PdcMode;
-}) {
+}): ReactNode {
   if (criticalSpeed.status === 'error') {
     return (
       <>Your {mode === 'pace' ? 'Critical Speed' : 'Critical Power'} model could not be loaded.</>
