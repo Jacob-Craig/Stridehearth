@@ -802,7 +802,7 @@ describe('Analytics charts moved from the Dashboard', () => {
     expect(within(panel).getByText(/lactate threshold heart rate \(LTHR\)/)).toBeInTheDocument();
     expect(
       within(panel).getByText(
-        'It ignores the targets, so only easy running is labelled Pyramidal.',
+        'It ignores the targets, so nothing but easy running is labelled Pyramidal.',
       ),
     ).toBeInTheDocument();
     sessionStorage.clear();

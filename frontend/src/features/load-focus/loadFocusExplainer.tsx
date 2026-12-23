@@ -22,9 +22,9 @@ export const loadFocusExplainer: Explainer = {
       <li>The coloured bar ends at your share; the green band is the target.</li>
       <li>A green share is on target; “too high” or “too low” says it is off.</li>
       <li>
-        The pill, Polarized, Pyramidal or Threshold-heavy, compares the zones with each other.
+        The label (Polarized, Pyramidal or Threshold-heavy) compares the zones with each other.
       </li>
-      <li>It ignores the targets, so only easy running is labelled Pyramidal.</li>
+      <li>It ignores the targets, so nothing but easy running is labelled Pyramidal.</li>
     </ul>
   ),
   whatToDo: (
