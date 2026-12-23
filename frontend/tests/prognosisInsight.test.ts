@@ -7,7 +7,8 @@ import type {
 } from '../src/api/generated/types.gen';
 import {
   enduranceFactor,
-  hasAgedOut,
+  isTooOldToCount,
+  localDay,
   prognosisInsight,
 } from '../src/features/race-prognosis/prognosisInsight';
 
@@ -57,12 +58,20 @@ describe('enduranceFactor', () => {
   });
 });
 
-describe('hasAgedOut', () => {
-  it('takes only a Run inside the 30 days ending on the last prognosis day as one that did not count', () => {
-    // The Run behind a prognosis whose last day is 24 Nov was on 26 Oct, 29 days before.
-    expect(hasAgedOut('2026-10-26', '2026-11-24')).toBe(true);
-    expect(hasAgedOut('2026-10-27', '2026-11-24')).toBe(false);
-    expect(hasAgedOut('2026-12-01', '2026-11-24')).toBe(false);
+describe('isTooOldToCount', () => {
+  it('counts the 30 days ending today, so a Run 30 days ago is too old and one 29 days ago is not', () => {
+    expect(isTooOldToCount('2026-11-23', '2026-12-23')).toBe(true);
+    expect(isTooOldToCount('2026-11-24', '2026-12-23')).toBe(false);
+    expect(isTooOldToCount('2026-12-23', '2026-12-23')).toBe(false);
+  });
+});
+
+describe('localDay', () => {
+  it('is the day in the Athlete Time Zone, or in UTC until one is set', () => {
+    const lateEvening = new Date('2026-12-22T23:30:00Z');
+    expect(localDay(lateEvening, 'Pacific/Auckland')).toBe('2026-12-23');
+    expect(localDay(lateEvening, 'America/New_York')).toBe('2026-12-22');
+    expect(localDay(lateEvening, null)).toBe('2026-12-22');
   });
 });
 
@@ -105,7 +114,6 @@ describe('prognosisInsight', () => {
 
     expect(insight).toEqual({
       kind: 'stale',
-      lastDay: '2026-08-24',
       text: 'No prognosis since 24 Aug 2026: none of your runs in the last 30 days had a VO2max Estimate.',
     });
     expect(words(insight.text)).toBeLessThanOrEqual(25);

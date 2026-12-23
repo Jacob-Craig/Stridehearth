@@ -201,9 +201,12 @@ describe('Race Prognosis card', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
     prognosisCharts.reset();
+    // Only the clock: timers stay real, so queries and `findBy` still run.
+    vi.useFakeTimers({ toFake: ['Date'] });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -306,6 +309,8 @@ describe('Race Prognosis card', () => {
   });
 
   it('keeps the trend, and explains a qualifying run, after a break with none', async () => {
+    // 29 days after the latest Run, so it is still recent enough to count.
+    vi.setSystemTime('2026-12-19T12:00:00Z');
     stubApi({ [BASE_URL]: { current: null, days: PROGNOSIS.days } });
     renderDashboard();
 
@@ -332,12 +337,18 @@ describe('Race Prognosis card', () => {
     expect(within(section).getByRole('status')).toHaveTextContent('24 Nov 2026');
   });
 
-  it('asks for a new run, not why the latest did not count, when it has aged out', async () => {
+  it.each([
+    // The Run behind the last prognosis, 29 days before its last day.
+    { startedAt: '2026-10-26T08:00:00Z', shown: '26 Oct 2026' },
+    // A later Run that never counted, but is 30 days old by now.
+    { startedAt: '2026-11-20T08:00:00Z', shown: '20 Nov 2026' },
+  ])('asks for a new run when the latest, on $shown, is too old to count', async (run) => {
+    vi.setSystemTime('2026-12-20T12:00:00Z');
     stubApi({
       [BASE_URL]: { current: null, days: PROGNOSIS.days },
       [LATEST_RUN_URL]: {
         ...LATEST_RUN,
-        items: [{ ...LATEST_RUN.items[0]!, startedAt: '2026-10-26T08:00:00Z' }],
+        items: [{ ...LATEST_RUN.items[0]!, startedAt: run.startedAt }],
       },
     });
     renderDashboard();
@@ -348,7 +359,11 @@ describe('Race Prognosis card', () => {
       '/activities/42',
     );
     expect(section).toHaveTextContent(
-      'Your latest run was on 26 Oct 2026, more than 30 days ago: record or Import a new one.',
+      `Your latest run was on ${run.shown}, too long ago to count: record or Import a new one.`,
+    );
+    expect(within(section).getByRole('link', { name: 'Import' })).toHaveAttribute(
+      'href',
+      '/activities/import',
     );
     expect(section).not.toHaveTextContent('why it did not count');
   });

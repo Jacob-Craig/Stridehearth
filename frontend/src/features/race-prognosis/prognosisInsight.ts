@@ -23,14 +23,19 @@ export function enduranceFactor(meters: number, marathonShapePct: number): numbe
   return 1 + MAX_PENALTY * reach * (1 - marathonShapePct / 100);
 }
 
+/** The local date (`2026-03-01`) of an instant in the Athlete Time Zone, which is UTC until set (GLOSSARY.md). */
+export function localDay(instant: Date, timeZone: string | null | undefined): string {
+  // en-CA writes a day as an ISO local date.
+  return instant.toLocaleDateString('en-CA', { timeZone: timeZone ?? 'UTC' });
+}
+
 /**
- * Whether a Run on `runDay` is too old to be behind a missing prognosis whose last day was `lastDay`: that
- * day was the last to have a qualifying Run in its 30 days, so a Run up to 29 days before it may well have
- * counted. Only a later Run is known to have no VO2max Estimate. Both are local dates (`2026-03-01`).
+ * Whether a Run on `runDay` is outside the 30 days ending `today`, so that nothing about it can bring back
+ * a prognosis, whether or not it once counted. Both are local dates.
  */
-export function hasAgedOut(runDay: string, lastDay: string): boolean {
-  const daysBefore = (Date.parse(lastDay) - Date.parse(runDay)) / 86_400_000;
-  return daysBefore >= WINDOW_DAYS - 1;
+export function isTooOldToCount(runDay: string, today: string): boolean {
+  const daysAgo = (Date.parse(today) - Date.parse(runDay)) / 86_400_000;
+  return daysAgo >= WINDOW_DAYS;
 }
 
 export type PrognosisInsight =
@@ -43,8 +48,8 @@ export type PrognosisInsight =
       readonly marathonShapePct: number;
     }
   | { readonly kind: 'current'; readonly text: string }
-  /** No prognosis today, but one on `lastDay`. */
-  | { readonly kind: 'stale'; readonly text: string; readonly lastDay: string }
+  /** No prognosis today, but one on an earlier day. */
+  | { readonly kind: 'stale'; readonly text: string }
   | { readonly kind: 'none'; readonly text: string };
 
 export function prognosisInsight(prognosis: RacePrognosisResponseDto): PrognosisInsight {
@@ -58,7 +63,6 @@ export function prognosisInsight(prognosis: RacePrognosisResponseDto): Prognosis
         }
       : {
           kind: 'stale',
-          lastDay,
           text: `No prognosis since ${formatDate(lastDay)}: none of your runs in the last 30 days had a VO2max Estimate.`,
         };
   }

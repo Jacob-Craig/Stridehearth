@@ -17,7 +17,7 @@ import { ChartExplainer } from '../explainers/ChartExplainer';
 import { Term, TermText } from '../explainers/Term';
 import { type MountedRenderer, useLazyRenderer } from '../telemetry/useLazyRenderer';
 import type { PrognosisChartHandle } from './prognosisChart';
-import { hasAgedOut, prognosisInsight } from './prognosisInsight';
+import { isTooOldToCount, localDay, prognosisInsight } from './prognosisInsight';
 import {
   alignedPrognosisData,
   type ConditionsForm,
@@ -38,7 +38,7 @@ const LINK_CLASS = 'font-semibold text-blue-600 dark:text-blue-400 hover:underli
 
 interface RacePrognosisCardProps {
   readonly userId: number | undefined;
-  /** The Athlete Time Zone their Runs' days are counted in; the browser's when unset. */
+  /** The Athlete Time Zone their Runs' days are counted in; UTC when unset. */
   readonly timeZone?: string | null | undefined;
 }
 
@@ -84,7 +84,7 @@ export function RacePrognosisCard({ userId, timeZone }: RacePrognosisCardProps) 
       ) : prognosis.data.current !== null ? (
         <Predictions current={prognosis.data.current} />
       ) : insight?.kind === 'stale' ? (
-        <QualifyingRun latestRun={latestRun.data} lastDay={insight.lastDay} timeZone={timeZone} />
+        <QualifyingRun latestRun={latestRun.data} timeZone={timeZone} />
       ) : (
         <EmptyPrognosis latestRunId={latestRun.data?.id} />
       )}
@@ -126,30 +126,25 @@ function ImportLink() {
 
 /**
  * After a break: no prognosis today, but the trend up to the last qualifying day still shows. It says what
- * counts, then the fix: a new Run when the latest is too old, or that Run's page and the Thresholds when it
- * is recent but did not count.
+ * counts, then the fix: a new Run when the latest is too old to count, or that Run's page and the
+ * Thresholds when it is recent but did not count.
  */
 function QualifyingRun({
   latestRun,
-  lastDay,
   timeZone,
 }: {
   latestRun: ActivitySummaryDto | null | undefined;
-  lastDay: string;
   timeZone: string | null | undefined;
 }) {
-  // en-CA writes a day as an ISO local date.
-  const runDay =
-    latestRun &&
-    new Date(latestRun.startedAt).toLocaleDateString('en-CA', { timeZone: timeZone ?? undefined });
+  const runDay = latestRun && localDay(new Date(latestRun.startedAt), timeZone);
   return (
     <p className="py-2 text-sm text-slate-600 dark:text-slate-400">
       A run counts when it lasts at least 20 minutes at a steady pace, above an easy jog, with heart
       rate on most of it and at most 20 m climb per km.{' '}
-      {latestRun && runDay && hasAgedOut(runDay, lastDay) ? (
+      {latestRun && runDay && isTooOldToCount(runDay, localDay(new Date(), timeZone)) ? (
         <>
           <LatestRunLink id={latestRun.id}>Your latest run</LatestRunLink> was on{' '}
-          {formatDate(runDay)}, more than 30 days ago: record or <ImportLink /> a new one.
+          {formatDate(runDay)}, too long ago to count: record or <ImportLink /> a new one.
         </>
       ) : (
         <>
