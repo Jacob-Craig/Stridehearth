@@ -7,6 +7,7 @@ import com.jacobcraig.stridehearth.analytics.WorkoutType
 import com.jacobcraig.stridehearth.api.RequestValidationException
 import com.jacobcraig.stridehearth.athlete.AcclimationRollup
 import com.jacobcraig.stridehearth.athlete.AthleteFitnessService
+import com.jacobcraig.stridehearth.athlete.AthleteRollups
 import com.jacobcraig.stridehearth.athlete.AthleteTimeZone
 import com.jacobcraig.stridehearth.heatmap.HeatmapRouteRepository
 import com.jacobcraig.stridehearth.system.ActivitySport
@@ -34,6 +35,7 @@ class ActivityService(
     private val athleteFitnessService: AthleteFitnessService,
     private val detectedIntervalRepository: ActivityDetectedIntervalRepository,
     private val workoutTypeRepository: WorkoutTypeRepository,
+    private val athleteRollups: AthleteRollups,
 ) {
     /** Logs a `MANUAL` **Activity** for [userId], recording its creation as an **Activity History Entry**. */
     @Transactional
@@ -65,6 +67,7 @@ class ActivityService(
             )
         derivedDataRefresh.refresh(saved)
         activityHistory.record(saved, ActivityChange.Created.MANUAL)
+        athleteRollups.markStorageGrowth(userId)
         // Not the entity's value: it was saved before the refresh classified it.
         return saved.toSummaryDto(hasActivityDetails = false, workoutTypeRepository.findType(checkNotNull(saved.id)))
     }
@@ -237,6 +240,8 @@ class ActivityService(
         }
         // After the refresh, as in applyEdit: each entry's insert key-share locks its Activity's row (ADR-0006).
         edited.forEach { (activity, changes) -> activityHistory.record(activity, ActivityChange.BatchEdited(changes)) }
+        // An entry for each of up to every Activity, so it counts against the Storage Quota; a single edit does not (ADR-0019).
+        if (edited.isNotEmpty()) athleteRollups.markStorageGrowth(userId)
         return BatchUpdateResult(matchedCount = ownedActivities.size, modifiedCount = edited.size)
     }
 

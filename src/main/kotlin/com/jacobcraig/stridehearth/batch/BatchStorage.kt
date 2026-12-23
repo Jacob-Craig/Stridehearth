@@ -19,6 +19,9 @@ interface BatchStorage {
         inputStream: InputStream,
     ): Path
 
+    /** The bytes of the batch's files still staged; 0 once it has none. */
+    fun stagedBytes(batchId: Long): Long
+
     fun deleteItemFile(stagedFilePath: String): Boolean
 
     fun deleteBatchDirectory(batchId: Long): Boolean

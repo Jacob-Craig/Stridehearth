@@ -59,6 +59,8 @@ class ActivityImportServiceTest {
             activityHistory = activityHistory,
             bestEffortRefresh = bestEffortRefresh,
             derivedDataRefresh = derivedDataRefresh,
+            storageQuota = mock(),
+            athleteRollups = mock(),
             transactionTemplate = transactionTemplate,
         )
 

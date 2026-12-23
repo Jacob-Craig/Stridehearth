@@ -29,6 +29,8 @@ A time-zone change can move every Activity to another day, so it does not recomp
 
 The stored series ends at the athlete's last day with an Activity. `GET /api/athlete/pmc` continues it to today in memory with zero-load days, so no daily job is needed for Fitness and Fatigue to decay.
 
+**The Storage Quota (#22, ADR-0019)** is checked in the same pass, right after the rollup lock and before any rollup. It reads only; a refusal rolls the whole transaction back. It takes no lock of its own, so the order above is unchanged.
+
 ## Considered Options
 
 - **A per-athlete lock taken mid-transaction, as in ADR-0006**: Rejected. It deadlocks with the Personal Record locks in a multi-session import, as above.

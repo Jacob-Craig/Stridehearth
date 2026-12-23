@@ -108,6 +108,12 @@ class BatchStorageService(
         return targetPath
     }
 
+    override fun stagedBytes(batchId: Long): Long {
+        val files = getBatchDirectory(batchId).toFile().listFiles() ?: return 0
+        // length() is 0 for a file a worker has deleted since the listing.
+        return files.sumOf { it.length() }
+    }
+
     override fun deleteItemFile(stagedFilePath: String): Boolean =
         try {
             val path = Paths.get(stagedFilePath)

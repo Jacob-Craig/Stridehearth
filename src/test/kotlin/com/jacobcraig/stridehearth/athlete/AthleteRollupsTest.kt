@@ -1,6 +1,7 @@
 package com.jacobcraig.stridehearth.athlete
 
 import com.jacobcraig.stridehearth.activities.WorkoutTypeRepository
+import com.jacobcraig.stridehearth.quota.StorageQuota
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -25,6 +26,7 @@ class AthleteRollupsTest {
     private val acclimationRollup = mock<AcclimationRollup>()
     private val fitnessRollup = mock<FitnessRollup>()
     private val workoutTypeRepository = mock<WorkoutTypeRepository>()
+    private val storageQuota = mock<StorageQuota>()
     private val rollups =
         AthleteRollups(
             entityManager,
@@ -34,6 +36,7 @@ class AthleteRollupsTest {
             acclimationRollup,
             fitnessRollup,
             workoutTypeRepository,
+            storageQuota,
         )
 
     private fun at(text: String) = Instant.parse(text)

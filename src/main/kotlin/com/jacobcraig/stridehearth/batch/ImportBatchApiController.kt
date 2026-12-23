@@ -1,9 +1,15 @@
 package com.jacobcraig.stridehearth.batch
 
+import com.jacobcraig.stridehearth.api.ApiErrorResponse
 import com.jacobcraig.stridehearth.api.ApiErrorResponseDoc
+import com.jacobcraig.stridehearth.quota.STORAGE_QUOTA_EXCEEDED_DESCRIPTION
+import com.jacobcraig.stridehearth.quota.UPLOAD_QUOTA_EXCEEDED_DESCRIPTION
 import com.jacobcraig.stridehearth.users.AppUserDetails
 import com.jacobcraig.stridehearth.users.UserRepository
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.responses.ApiResponses
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -34,6 +40,18 @@ class ImportBatchApiController(
     @ApiErrorResponseDoc(
         responseCode = "400",
         description = "No files, no valid .fit entries, or an archive failed validation",
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "403",
+            description = STORAGE_QUOTA_EXCEEDED_DESCRIPTION,
+            content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "429",
+            description = UPLOAD_QUOTA_EXCEEDED_DESCRIPTION,
+            content = [Content(schema = Schema(implementation = ApiErrorResponse::class))],
+        ),
     )
     fun submitImportBatch(
         @RequestParam(name = "files", required = false) files: List<MultipartFile>?,

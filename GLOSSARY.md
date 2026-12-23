@@ -389,6 +389,14 @@ _Avoid_: Sign-up setting, invite-only mode, private mode, lockdown
 A Server's refusal, for the rest of a short window, of further sign-in or sign-up attempts from one source (the client's network address) after too many in that window, and of further sign-ins against one username after too many fail. Only failed sign-ins count, so signing in often is never throttled; every sign-up attempt counts, accepted or refused, including each attempt to sign up with an Invite. It applies on every Server, whatever its Registration Mode.
 _Avoid_: Lockout, ban, account lock, rate limit (in prose and UI copy)
 
+**Storage Quota**:
+The most data a Server keeps for one athlete: their Activities and everything stored with each, such as Activity Details, Laps and Activity History. At the limit the Server refuses to add more (uploads, manual Activities, batch edits), and never deletes or hides anything already stored. Set by the Operator; by default an open Server has one and a closed Server has none (ADR-0019).
+_Avoid_: Disk limit, account size, plan
+
+**Upload Quota**:
+The most activity files one athlete may upload in a day, counted from their first upload, whether sent alone or in an Import Batch and whether or not a file turns out to be usable. Set by the Operator like the Storage Quota. It limits files, whereas the Throttle limits sign-in and sign-up attempts.
+_Avoid_: Rate limit (in prose and UI copy), import limit, daily cap
+
 ### Releasing
 
 **Release**:

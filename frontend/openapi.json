@@ -740,6 +740,16 @@
               }
             }
           },
+          "403" : {
+            "description" : "The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "401" : {
             "description" : "Unauthenticated",
             "content" : {
@@ -803,6 +813,26 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Over the athlete's Upload Quota (kind UPLOAD_QUOTA_EXCEEDED); Retry-After is set when waiting helps",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -830,6 +860,26 @@
           }
         },
         "responses" : {
+          "403" : {
+            "description" : "The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Over the athlete's Upload Quota (kind UPLOAD_QUOTA_EXCEEDED); Retry-After is set when waiting helps",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "202" : {
             "description" : "The Import Batch was staged and queued for ingestion",
             "content" : {
@@ -1013,6 +1063,16 @@
         "responses" : {
           "400" : {
             "description" : "No Activities selected, or neither a title nor a sport given",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The athlete has no room left in their Storage Quota (kind STORAGE_QUOTA_EXCEEDED)",
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -2206,7 +2266,7 @@
         "properties" : {
           "kind" : {
             "type" : "string",
-            "enum" : [ "VALIDATION_FAILED", "DUPLICATE_RESOURCE", "INVALID_ACTIVITY_FILE", "RESOURCE_NOT_FOUND", "BAD_REQUEST", "UNAUTHORIZED", "REGISTRATION_CLOSED", "TOO_MANY_ATTEMPTS", "INVITE_UNUSABLE", "ADMINISTRATOR_ONLY", "CONCURRENT_CHANGE", "FORBIDDEN", "METHOD_NOT_ALLOWED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR" ]
+            "enum" : [ "VALIDATION_FAILED", "DUPLICATE_RESOURCE", "INVALID_ACTIVITY_FILE", "RESOURCE_NOT_FOUND", "BAD_REQUEST", "UNAUTHORIZED", "REGISTRATION_CLOSED", "TOO_MANY_ATTEMPTS", "STORAGE_QUOTA_EXCEEDED", "UPLOAD_QUOTA_EXCEEDED", "INVITE_UNUSABLE", "ADMINISTRATOR_ONLY", "CONCURRENT_CHANGE", "FORBIDDEN", "METHOD_NOT_ALLOWED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "INTERNAL_ERROR" ]
           },
           "message" : {
             "type" : "string"
@@ -2965,12 +3025,12 @@
           "$ref" : "#/components/schemas/ReplacedLapsDTO"
         } ],
         "properties" : {
-          "kind" : {
-            "type" : "string"
-          },
           "count" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "kind" : {
+            "type" : "string"
           }
         },
         "required" : [ "count", "kind" ]

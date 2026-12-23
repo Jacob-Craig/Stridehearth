@@ -22,3 +22,4 @@ This directory documents the architectural and engineering decisions for the Str
 - [0016-athlete-rollups-run-before-commit-under-a-per-athlete-lock-taken-last.md](0016-athlete-rollups-run-before-commit-under-a-per-athlete-lock-taken-last.md): Athlete Rollups Run Before Commit under a Per-Athlete Lock Taken Last
 - [0017-weather-comes-from-the-device-and-external-weather-is-an-operator-opt-in.md](0017-weather-comes-from-the-device-and-external-weather-is-an-operator-opt-in.md): Weather Comes from the Device; External Weather Is an Operator Opt-In
 - [0018-charts-live-in-analytics-dashboard-shows-headlines.md](0018-charts-live-in-analytics-dashboard-shows-headlines.md): Charts Live in Analytics; the Dashboard Shows Headlines
+- [0019-per-athlete-quotas-default-on-in-open-mode.md](0019-per-athlete-quotas-default-on-in-open-mode.md): Per-Athlete Quotas, On by Default Only in Open Mode

@@ -1,6 +1,7 @@
 package com.jacobcraig.stridehearth.athlete
 
 import com.jacobcraig.stridehearth.activities.WorkoutTypeRepository
+import com.jacobcraig.stridehearth.quota.StorageQuota
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization
@@ -45,6 +46,9 @@ data class RollupMarks(
  * ([AcclimationRollup]) and their **Effective VO2max** and **Marathon Shape** ([FitnessRollup]) from the earliest marked day. An athlete without a state row
  * gets a full rebuild, and their row is created current; an athlete whose rollups are stale ([ROLLUP_VERSION]) is left
  * to the recompute worker's full rebuild.
+ *
+ * The same lock makes the **Storage Quota** safe under concurrent imports, so it is checked here, before the rollups
+ * (ADR-0019): a transaction that stored data ([markStorageGrowth]) and went over the quota is refused and rolled back.
  */
 @Component
 class AthleteRollups(
@@ -55,6 +59,7 @@ class AthleteRollups(
     private val acclimationRollup: AcclimationRollup,
     private val fitnessRollup: FitnessRollup,
     private val workoutTypeRepository: WorkoutTypeRepository,
+    private val storageQuota: StorageQuota,
 ) {
     /** Marks that [userId]'s daily rollups must be rebuilt from the day containing [startedAt] onwards. */
     fun markDailyLoad(
@@ -71,6 +76,14 @@ class AthleteRollups(
         startedAt: Instant,
     ) {
         pending().getOrPut(userId) { MutableMarks() }.peaksChangedAt += startedAt
+    }
+
+    /**
+     * Marks that this transaction stores more data for [userId], so it commits only if they stay within their
+     * **Storage Quota**; otherwise the commit throws `StorageQuotaExceededException`. Does nothing without a quota.
+     */
+    fun markStorageGrowth(userId: Long) {
+        if (storageQuota.isLimited) pending().getOrPut(userId) { MutableMarks() }.storageGrew = true
     }
 
     /** The marks recorded so far in the current transaction, by athlete; empty outside one or before any mark. */
@@ -104,7 +117,9 @@ class AthleteRollups(
                         marked.dailyLoadFrom?.let { workoutTypeRepository.requestPrognosisChange(userId, it) }
                     }
                     // Ascending athlete id: the order the per-athlete rollup locks are taken in.
-                    marks.forEach { (userId, marked) -> rollUp(userId, RollupMarks(marked.dailyLoadFrom, marked.peaksChangedAt.toSet())) }
+                    marks.forEach { (userId, marked) ->
+                        rollUp(userId, RollupMarks(marked.dailyLoadFrom, marked.peaksChangedAt.toSet()), marked.storageGrew)
+                    }
                 }
 
                 override fun afterCompletion(status: Int) {
@@ -124,9 +139,12 @@ class AthleteRollups(
     private fun rollUp(
         userId: Long,
         marks: RollupMarks,
+        storageGrew: Boolean,
     ) {
         stateRepository.lockScoringInputs(userId)
         stateRepository.lockRollups(userId)
+        if (storageGrew) storageQuota.requireWithin(userId)
+        if (marks.dailyLoadFrom == null && marks.peaksChangedAt.isEmpty()) return
         val version = stateRepository.findRollupVersion(userId)
         when {
             version == null -> {
@@ -176,6 +194,7 @@ class AthleteRollups(
     private class MutableMarks(
         var dailyLoadFrom: Instant? = null,
         val peaksChangedAt: MutableSet<Instant> = linkedSetOf(),
+        var storageGrew: Boolean = false,
     )
 
     private companion object {

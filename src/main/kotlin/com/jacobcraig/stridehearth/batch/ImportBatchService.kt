@@ -1,5 +1,7 @@
 package com.jacobcraig.stridehearth.batch
 
+import com.jacobcraig.stridehearth.quota.StorageQuota
+import com.jacobcraig.stridehearth.quota.UploadQuota
 import com.jacobcraig.stridehearth.users.User
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -8,6 +10,8 @@ import org.springframework.web.multipart.MultipartFile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 @Service
 class ImportBatchService(
@@ -19,10 +23,15 @@ class ImportBatchService(
     private val streamDispatcher: BatchImportStreamDispatcher,
     private val transactionTemplate: TransactionTemplate,
     private val properties: BatchImportProperties,
+    private val storageQuota: StorageQuota,
+    private val uploadQuota: UploadQuota,
     private val storageProperties: BatchStorageProperties = BatchStorageProperties(),
     private val diskSpaceChecker: DiskSpaceChecker = DefaultDiskSpaceChecker(),
 ) {
     private val logger = LoggerFactory.getLogger(ImportBatchService::class.java)
+
+    /** One of these is held while an athlete's batch is checked against their quotas and staged. */
+    private val stagingLocks = Array(64) { ReentrantLock() }
 
     fun createAndEnqueueBatch(
         user: User,
@@ -33,6 +42,9 @@ class ImportBatchService(
             throw IllegalArgumentException("At least one non-empty file is required for bulk import")
         }
 
+        val userId = user.id!!
+        storageQuota.requireRoom(userId)
+
         val tempZipFiles = mutableListOf<Path>()
         try {
             val storageDir = batchStorageService.getStorageDirectory()
@@ -42,8 +54,11 @@ class ImportBatchService(
                 throw ArchiveValidationException("No valid .fit files found in upload")
             }
 
-            val batch = createBatchHeader(user, uploadManifest.totalValidFiles)
-            val itemsToSave = stageBatchItems(batch, uploadManifest)
+            val (batch, itemsToSave) =
+                withinQuotas(userId, uploadManifest) {
+                    val batch = createBatchHeader(user, uploadManifest.totalValidFiles)
+                    batch to stageBatchItems(batch, uploadManifest)
+                }
             val savedItems = saveBatchItems(itemsToSave)
 
             dispatchToRedisStream(batch.id!!, savedItems)
@@ -64,7 +79,31 @@ class ImportBatchService(
         val looseFiles: List<MultipartFile>,
         val archiveInspections: List<Pair<Path, ArchiveInspection>>,
         val totalValidFiles: Int,
+        val uncompressedBytes: Long,
     )
+
+    /**
+     * Runs [stage] if the athlete's quotas allow the upload (ADR-0019). The files count against the **Storage Quota**
+     * by their size on disk, with the athlete's files still waiting to be imported, so many batches sent at once
+     * cannot fill the staging volume. Uploads by one athlete are staged one at a time, so each sees the files of the
+     * one before; a lock in this process is enough, because staging is single-node (ADR-0001).
+     */
+    private fun <T> withinQuotas(
+        userId: Long,
+        manifest: UploadManifest,
+        stage: () -> T,
+    ): T =
+        stagingLocks[userId.mod(stagingLocks.size)].withLock {
+            if (storageQuota.isLimited) {
+                val waiting =
+                    importBatchRepository
+                        .findIdsByUserIdAndStatusIn(userId, ImportBatchStatus.ACTIVE)
+                        .sumOf(batchStorageService::stagedBytes)
+                storageQuota.requireRoom(userId, incomingBytes = waiting + manifest.uncompressedBytes)
+            }
+            uploadQuota.take(userId, manifest.totalValidFiles)
+            stage()
+        }
 
     private fun inspectUploads(
         validFiles: List<MultipartFile>,
@@ -98,7 +137,7 @@ class ImportBatchService(
         }
 
         val totalValidFiles = looseFiles.size + archiveInspections.sumOf { it.second.validFitEntries.size }
-        return UploadManifest(looseFiles, archiveInspections, totalValidFiles)
+        return UploadManifest(looseFiles, archiveInspections, totalValidFiles, totalUncompressedBytes)
     }
 
     private fun createBatchHeader(

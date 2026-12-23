@@ -72,6 +72,12 @@ interface ImportBatchRepository : JpaRepository<ImportBatch, Long> {
         @Param("userId") userId: Long,
     ): ImportBatchSummaryProjection?
 
+    @Query("SELECT b.id FROM ImportBatch b WHERE b.user.id = :userId AND b.status IN :statuses")
+    fun findIdsByUserIdAndStatusIn(
+        @Param("userId") userId: Long,
+        @Param("statuses") statuses: Collection<ImportBatchStatus>,
+    ): List<Long>
+
     @Query("$SELECT_BATCH_SUMMARY WHERE b.user.id = :userId ORDER BY b.createdAt DESC")
     fun findSummariesByUserId(
         @Param("userId") userId: Long,

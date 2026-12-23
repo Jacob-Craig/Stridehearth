@@ -18,6 +18,12 @@ enum class ApiErrorKind {
     /** The Throttle refused this sign-in or sign-up attempt; the response's Retry-After says when to try again. */
     TOO_MANY_ATTEMPTS,
 
+    /** The athlete has no room left for this in their Storage Quota (ADR-0019). */
+    STORAGE_QUOTA_EXCEEDED,
+
+    /** The upload would go over the athlete's Upload Quota; Retry-After is set when waiting helps (ADR-0019). */
+    UPLOAD_QUOTA_EXCEEDED,
+
     /** The Invite link is unknown, used, expired or revoked, so it cannot be used to sign up. */
     INVITE_UNUSABLE,
 

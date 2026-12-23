@@ -67,6 +67,7 @@ class ActivityServiceTest {
             athleteFitnessService,
             detectedIntervalRepository,
             workoutTypeRepository,
+            mock(),
         )
     private val owner = User(id = 7L, email = "a@b.com", passwordHash = "x", username = "alice")
 

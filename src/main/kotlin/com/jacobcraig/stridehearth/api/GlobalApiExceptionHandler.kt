@@ -1,5 +1,7 @@
 package com.jacobcraig.stridehearth.api
 
+import com.jacobcraig.stridehearth.quota.StorageQuotaExceededException
+import com.jacobcraig.stridehearth.quota.UploadQuotaExceededException
 import com.jacobcraig.stridehearth.system.InvalidActivityFileException
 import com.jacobcraig.stridehearth.users.ADMINISTRATOR_ONLY_MESSAGE
 import com.jacobcraig.stridehearth.users.AdministratorOnlyException
@@ -29,6 +31,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import java.time.Duration
 
 /** The message of a `CONCURRENT_CHANGE` [ApiErrorResponse]: the request lost a database lock and can be retried. */
 const val CONCURRENT_CHANGE_MESSAGE = "Another change to your activities is in progress. Please try again."
@@ -155,14 +158,29 @@ class GlobalApiExceptionHandler : ResponseEntityExceptionHandler() {
     fun handleTooManyAttempts(ex: TooManyAttemptsException): ResponseEntity<ApiErrorResponse> =
         ResponseEntity
             .status(HttpStatus.TOO_MANY_REQUESTS)
-            // Whole seconds, rounded up so a client that waits exactly this long is not refused again.
-            .header(HttpHeaders.RETRY_AFTER, maxOf(1L, (ex.retryAfter.toMillis() + 999) / 1000).toString())
+            .header(HttpHeaders.RETRY_AFTER, retryAfterSeconds(ex.retryAfter))
             .body(
                 ApiErrorResponse(
                     kind = ApiErrorKind.TOO_MANY_ATTEMPTS,
                     message = ex.message ?: "Too many attempts. Please try again later.",
                 ),
             )
+
+    @ExceptionHandler(UploadQuotaExceededException::class)
+    fun handleUploadQuotaExceeded(ex: UploadQuotaExceededException): ResponseEntity<ApiErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.TOO_MANY_REQUESTS)
+            .apply { ex.retryAfter?.let { header(HttpHeaders.RETRY_AFTER, retryAfterSeconds(it)) } }
+            .body(ApiErrorResponse(kind = ApiErrorKind.UPLOAD_QUOTA_EXCEEDED, message = ex.message.orEmpty()))
+
+    @ExceptionHandler(StorageQuotaExceededException::class)
+    fun handleStorageQuotaExceeded(ex: StorageQuotaExceededException): ResponseEntity<ApiErrorResponse> =
+        ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+            ApiErrorResponse(kind = ApiErrorKind.STORAGE_QUOTA_EXCEEDED, message = ex.message.orEmpty()),
+        )
+
+    /** Whole seconds, rounded up so a client that waits exactly this long is not refused again. */
+    private fun retryAfterSeconds(wait: Duration): String = maxOf(1L, (wait.toMillis() + 999) / 1000).toString()
 
     @ExceptionHandler(AuthenticationException::class)
     fun handleAuthenticationException(ex: AuthenticationException): ResponseEntity<ApiErrorResponse> =
